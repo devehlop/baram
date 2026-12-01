@@ -172,14 +172,9 @@ describe('MAX и Telegram вместе', () => {
     await submitDriverForm(u.id, {
       fullName: 'Галиева Айгуль Ринатовна',
       car: 'Lada Vesta',
-      carYear: 2020,
       carColor: 'Серый',
       plate: 'А777АА116',
-      seats: 4,
-      childSeat: false,
       carPhotos: ['max:tok-car'],
-      payPhone: '+79170000002',
-      payBank: 'Сбербанк',
     });
     const [row] = await h.db.select().from(maxFiles);
     expect(row?.token).toBe('tok-car');

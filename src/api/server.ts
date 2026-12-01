@@ -30,7 +30,7 @@ import { parseMaxJson } from '../max/client.js';
 import { localIdOf } from '../max/ids.js';
 import { getBooking, listTripBookings, listUserBookings, type BookingView } from '../services/bookings.js';
 import { getLocality, listDirections, listLocalities, routeLabel } from '../services/directions.js';
-import { driverDirectionIds, getDriver } from '../services/drivers.js';
+import { driverDirectionIds, getDriver, seatsCap } from '../services/drivers.js';
 import { getRequest, listOpenRequestsForDriver, listUserOpenRequests } from '../services/requests.js';
 import { listAddresses, listPassengers, savePassenger } from '../services/saved.js';
 import { listRoutes, openRequests, openTrips, requestForSelf } from '../services/board.js';
@@ -199,7 +199,7 @@ export function createApi(opts: ApiOptions): Hono<Env> {
       registered: true,
       ...base,
       user: { id: user.id, name: user.name, phone: user.phone, activeRole: user.activeRole },
-      driver: d ? { status: d.status, car: d.car, plate: d.plate, seats: d.seats, badge: d.badge } : null,
+      driver: d ? { status: d.status, car: d.car, plate: d.plate, seats: seatsCap(d), badge: d.badge } : null,
       isAdmin: isAdminTg(user.telegramId),
       prepay: s.big_baggage_prepay,
       lateCancelHours: s.late_cancel_hours,
@@ -364,7 +364,7 @@ export function createApi(opts: ApiOptions): Hono<Env> {
     const dirIds = await driverDirectionIds(user.id);
     const dirs = (await listDirections()).filter((x) => dirIds.includes(x.id));
     return c.json({
-      driver: { name: user.name, status: d.status, badge: d.badge, seats: d.seats, rejectReason: d.rejectReason },
+      driver: { name: user.name, status: d.status, badge: d.badge, seats: seatsCap(d), rejectReason: d.rejectReason },
       trips,
       pending,
       openRequests: d.status === 'approved' ? (await listOpenRequestsForDriver(user.id)).length : 0,

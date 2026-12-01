@@ -69,9 +69,7 @@ const danis = await createUser({ telegramId: 1002, name: 'Данис', phone: '+
 async function driver(tg: number, name: string, fullName: string, car: string, color: string, plate: string, childSeat: boolean, photo: string) {
   const u = await createUser({ telegramId: tg, name, phone: `+7917000${tg}`, role: 'driver' });
   const carPhotos = [0, 1, 2].map((i) => `car-${photo}-${i}`);
-  await submitDriverForm(u.id, {
-    fullName, car, carYear: 2019, carColor: color, plate, seats: 4, childSeat, carPhotos, payPhone: `+7917000${tg}`, payBank: 'Сбербанк',
-  });
+  await submitDriverForm(u.id, { fullName, car, carColor: color, plate, carPhotos });
   await setDriverStatus(u.id, 'approved', null);
   return u;
 }

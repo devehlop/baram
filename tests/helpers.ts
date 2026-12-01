@@ -345,6 +345,7 @@ export function setClock(iso: string): void {
 
 import { createUser, getUserByTg } from '../src/services/users.js';
 import { setDriverStatus, submitDriverForm } from '../src/services/drivers.js';
+import { eq } from 'drizzle-orm';
 import { publishTrip } from '../src/bot/actions.js';
 import { fromDayMinutes, todayKey, addDays } from '../src/lib/time.js';
 
@@ -354,21 +355,31 @@ export async function passenger(h: Harness, id: number, name: string, phone: str
   return h.user(id, name);
 }
 
-/** Готовый проверенный водитель. */
-export async function approvedDriver(h: Harness, id: number, name: string, phone: string, extra: Partial<{ seats: number; childSeat: boolean; plate: string }> = {}): Promise<TestUser> {
+/**
+ * Готовый проверенный водитель. По умолчанию — со всеми данными, как у водителей со старой анкетой
+ * (год, места, кресло, реквизиты). short: true — только новая короткая анкета, остальное не указано.
+ */
+export async function approvedDriver(
+  h: Harness,
+  id: number,
+  name: string,
+  phone: string,
+  extra: Partial<{ seats: number; childSeat: boolean; plate: string; short: boolean }> = {},
+): Promise<TestUser> {
   const u = await createUser({ telegramId: id, name, phone, role: 'driver' });
   await submitDriverForm(u.id, {
     fullName: `Галиев ${name} Ринатович`,
     car: 'Lada Largus',
-    carYear: 2019,
     carColor: 'Белый',
     plate: extra.plate ?? 'А123ВС116',
-    seats: extra.seats ?? 4,
-    childSeat: extra.childSeat ?? false,
     carPhotos: ['car1', 'car2'],
-    payPhone: phone,
-    payBank: 'Сбербанк',
   });
+  if (!extra.short) {
+    await h.db
+      .update(schema.drivers)
+      .set({ carYear: 2019, seats: extra.seats ?? 4, childSeat: extra.childSeat ?? false, payPhone: phone, payBank: 'Сбербанк' })
+      .where(eq(schema.drivers.userId, u.id));
+  }
   await setDriverStatus(u.id, 'approved', null);
   return h.user(id, name);
 }

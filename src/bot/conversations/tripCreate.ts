@@ -4,7 +4,7 @@ import { t } from '../../i18n.js';
 import { esc, money, splitList } from '../../lib/format.js';
 import { fmtDayKey, fmtMinutes, fromDayMinutes, minutesOfDay, parseTime } from '../../lib/time.js';
 import { listDirections, routeLabel } from '../../services/directions.js';
-import { driverDirectionIds, getDriver } from '../../services/drivers.js';
+import { driverDirectionIds, getDriver, seatsCap } from '../../services/drivers.js';
 import { loadSettings } from '../../services/settings.js';
 import { lastTrip, validateTrip, type TripInput, type TripView } from '../../services/trips.js';
 import { getUserByTg } from '../../services/users.js';
@@ -253,7 +253,7 @@ export async function tripCreate(conv: MyConversation, ctx: Context, mode: 'new'
     const dirs = (await listDirections()).filter((d) => dirIds.includes(d.id));
     return {
       userId: user.id,
-      maxSeats: driver.seats,
+      maxSeats: seatsCap(driver),
       routes: dirs.flatMap((d) =>
         (['a', 'b'] as const).map((side) => ({ directionId: d.id, fromSide: side, label: routeLabel(d, side), price: d.price })),
       ),

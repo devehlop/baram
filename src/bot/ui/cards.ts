@@ -17,8 +17,8 @@ export function placeLine(p: Place | null): string {
   return `${esc(p.city)}, ${esc(p.address)}`;
 }
 
-export function carLine(d: { car: string; carYear: number; carColor: string }): string {
-  return `${esc(d.car)}, ${d.carYear}, ${esc(d.carColor.toLowerCase())}`;
+export function carLine(d: { car: string; carYear: number | null; carColor: string }): string {
+  return [esc(d.car), d.carYear, esc(d.carColor.toLowerCase())].filter(Boolean).join(', ');
 }
 
 export function pickupLine(trip: Pick<TripView, 'pickupMode' | 'pickupPoints'>): string {
@@ -158,9 +158,10 @@ export function bookingForPassenger(b: BookingView, trip: TripView, prepayAmount
   ]);
 }
 
-/** Реквизиты берутся только из проверенной анкеты водителя. */
+/** Реквизиты берутся только из данных водителя в боте. Пока он их не указал — просим подождать. */
 export function prepayBlock(trip: TripView, amount: number): string {
   const d = trip.driver;
+  if (!d.payPhone || !d.payBank) return t('prepay-block-wait', { amount: money(amount) });
   return t('prepay-block', {
     amount: money(amount),
     phone: fmtPhone(d.payPhone),
@@ -240,9 +241,9 @@ export function driverCard(d: DriverView, o: { admin?: boolean; rating?: RatingS
     o.admin && `${t('label-in-bot')}: ${esc(d.name)}, ${fmtPhone(d.phone)}`,
     o.rating && `${t('label-rating')}: ${ratingOrNone(o.rating)}`,
     `🚘 ${carLine(d)} · <b>${esc(d.plate)}</b>`,
-    `💺 ${t('driver-seats', { n: d.seats })}`,
-    `👶 ${t(d.childSeat ? 'driver-child-seat-yes' : 'driver-child-seat-no')}`,
-    `💳 ${t('driver-pay', { phone: fmtPhone(d.payPhone), bank: esc(d.payBank) })}`,
+    d.seats !== null && `💺 ${t('driver-seats', { n: d.seats })}`,
+    d.childSeat !== null && `👶 ${t(d.childSeat ? 'driver-child-seat-yes' : 'driver-child-seat-no')}`,
+    `💳 ${d.payPhone && d.payBank ? t('driver-pay', { phone: fmtPhone(d.payPhone), bank: esc(d.payBank) }) : t('driver-pay-none')}`,
     `${t('label-status')}: ${t(`driver-status-${d.status}`)}`,
     d.rejectReason && `${t('label-reason')}: ${esc(d.rejectReason)}`,
     (d.badge || d.priority) &&

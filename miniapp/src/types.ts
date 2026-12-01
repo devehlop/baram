@@ -71,7 +71,7 @@ export interface Trip {
   driver: {
     name: string;
     car: string;
-    carYear: number;
+    carYear: number | null;
     carColor: string;
     childSeat: boolean;
     badge: boolean;
@@ -83,8 +83,8 @@ export interface Trip {
     // Открываются после подтверждения брони:
     plate?: string;
     phone?: string;
-    payPhone?: string;
-    payBank?: string;
+    payPhone?: string | null;
+    payBank?: string | null;
     fullName?: string;
   };
 }
