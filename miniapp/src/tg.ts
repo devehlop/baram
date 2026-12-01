@@ -37,30 +37,42 @@ interface MaxApp {
 }
 
 const MAX_BRIDGE = 'https://st.max.ru/js/max-web-app.js';
+const TG_SCRIPT = 'https://telegram.org/js/telegram-web-app.js';
 
-const telegram = (window as unknown as { Telegram?: { WebApp?: TelegramApp } }).Telegram?.WebApp;
+const telegramApp = () => (window as unknown as { Telegram?: { WebApp?: TelegramApp } }).Telegram?.WebApp;
 const maxApp = (): MaxApp | undefined => (window as unknown as { WebApp?: MaxApp }).WebApp;
 
 /**
- * Данные запуска MAX приходят в адресе после «#»: #WebAppData=…&WebAppPlatform=…&WebAppVersion=….
- * Запоминаем их при загрузке: по ним и видно, что приложение открыто в MAX (у Telegram ключ tgWebAppData).
+ * Данные запуска мессенджер кладёт в адрес после «#»: MAX — #WebAppData=…&WebAppPlatform=…,
+ * Telegram — #tgWebAppData=…&tgWebAppVersion=…. Запоминаем их при загрузке: по ним видно,
+ * где открыто приложение, ещё до того, как загрузится скрипт мессенджера.
  */
-const maxLaunch = new URLSearchParams(window.location.hash.slice(1)).get('WebAppData');
+const launch = new URLSearchParams(window.location.hash.slice(1));
+const maxLaunch = launch.get('WebAppData');
+const tgLaunch = launch.get('tgWebAppData');
 
 export type Platform = 'tg' | 'max' | 'web';
 
-export const platform: Platform = maxLaunch ? 'max' : telegram?.initData ? 'tg' : 'web';
+/** Где открыто приложение. Окончательно известно после loadBridge(). */
+let platform: Platform = maxLaunch ? 'max' : tgLaunch ? 'tg' : 'web';
 
-/** Объект Telegram — только если приложение открыто в Telegram. */
-export const tg: TelegramApp | undefined = platform === 'tg' ? telegram : undefined;
+/** Объект Telegram — только если приложение открыто в Telegram и его скрипт загрузился. */
+let tg: TelegramApp | undefined;
 
 function maxInitData(): string {
   return maxApp()?.initData || maxLaunch || '';
 }
 
+function tgInitData(): string {
+  return tg?.initData || tgLaunch || '';
+}
+
 /** Заголовок с подписанными данными запуска: сервер проверяет его на каждом запросе. */
 export function authHeader(): Record<string, string> {
-  if (platform === 'tg' && tg?.initData) return { authorization: `tma ${tg.initData}` };
+  if (platform === 'tg') {
+    const data = tgInitData();
+    if (data) return { authorization: `tma ${data}` };
+  }
   if (platform === 'max') {
     const data = maxInitData();
     if (data) return { authorization: `max ${data}` };
@@ -68,27 +80,47 @@ export function authHeader(): Record<string, string> {
   return {};
 }
 
-/** В MAX подключаем его скрипт: «Назад», вибрация и переход в чат. Без него приложение тоже работает. */
-export function loadBridge(): Promise<void> {
-  if (platform !== 'max' || maxApp()) return Promise.resolve();
+/** Подключить скрипт асинхронно. Медленная или заблокированная сеть не должна держать пустой экран. */
+function loadScript(src: string, timeoutMs = 3000): Promise<void> {
   return new Promise((resolve) => {
     const s = document.createElement('script');
-    s.src = MAX_BRIDGE;
+    s.src = src;
     s.async = true;
     const done = () => resolve();
     s.onload = done;
     s.onerror = done;
-    // Медленная сеть не должна держать пустой экран.
-    setTimeout(done, 3000);
+    setTimeout(done, timeoutMs);
     document.head.appendChild(s);
   });
+}
+
+/**
+ * Подключаем скрипт своего мессенджера: в MAX — max-web-app.js, иначе — telegram-web-app.js.
+ * Скрипт Telegram раньше стоял в <head> и грузился синхронно: если telegram.org не отвечал
+ * (в MAX и в России это обычное дело), экран оставался белым. Теперь без скрипта приложение
+ * тоже работает: подпись берётся из адреса, нет только «Назад» и вибрации мессенджера.
+ */
+export async function loadBridge(): Promise<void> {
+  if (platform === 'max') {
+    if (!maxApp()) await loadScript(MAX_BRIDGE);
+    return;
+  }
+  await loadScript(TG_SCRIPT);
+  const app = telegramApp();
+  // Telegram после перезагрузки страницы берёт данные запуска из sessionStorage, а не из адреса.
+  if (app?.initData || tgLaunch) {
+    platform = 'tg';
+    tg = app;
+  }
+  initTelegram();
 }
 
 const CANVAS = '#F6EFE2';
 
 /** Светлая палитра фиксирована (DESIGN.md §8): шапка, фон и нижняя панель — в цвет холста. */
-export function initTelegram(): void {
-  if (!tg) return;
+function initTelegram(): void {
+  const app = tg;
+  if (!app) return;
   const safe = (fn: () => void) => {
     try {
       fn();
@@ -96,11 +128,11 @@ export function initTelegram(): void {
       // Старые версии Telegram не знают часть методов — это не ошибка.
     }
   };
-  safe(() => tg.ready());
-  safe(() => tg.expand());
-  safe(() => tg.setHeaderColor?.(CANVAS));
-  safe(() => tg.setBackgroundColor?.(CANVAS));
-  safe(() => tg.setBottomBarColor?.(CANVAS));
+  safe(() => app.ready());
+  safe(() => app.expand());
+  safe(() => app.setHeaderColor?.(CANVAS));
+  safe(() => app.setBackgroundColor?.(CANVAS));
+  safe(() => app.setBottomBarColor?.(CANVAS));
 }
 
 /** Системная кнопка «Назад» мессенджера. */
