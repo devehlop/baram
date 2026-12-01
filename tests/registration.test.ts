@@ -89,6 +89,8 @@ describe('регистрация', () => {
     await d.press('Lada Largus');
     await d.press('Белый');
     await d.text('а123вс 116');
+    expect(d.last()).toContain('2–4 фото вашей машины');
+    expect(d.last()).toContain('Номер в кадре не обязателен');
     await d.photo('p1');
     expect(d.buttons()).not.toContain('Готово');
     await d.photo('p2');
