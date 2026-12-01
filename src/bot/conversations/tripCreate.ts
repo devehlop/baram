@@ -4,7 +4,7 @@ import { t } from '../../i18n.js';
 import { esc, money, splitList } from '../../lib/format.js';
 import { fmtDayKey, fmtMinutes, fromDayMinutes, minutesOfDay, parseTime } from '../../lib/time.js';
 import { listDirections, routeLabel } from '../../services/directions.js';
-import { driverDirectionIds, getDriver, seatsCap } from '../../services/drivers.js';
+import { driverDirectionIds, getDriver, seatsCap, setChildSeat } from '../../services/drivers.js';
 import { loadSettings } from '../../services/settings.js';
 import { lastTrip, validateTrip, type TripInput, type TripView } from '../../services/trips.js';
 import { getUserByTg } from '../../services/users.js';
@@ -18,6 +18,8 @@ import { dayButtons, dayOptions, nav, type DayOption } from './common.js';
 interface TripState {
   userId: number;
   maxSeats: number;
+  /** Водителя ещё не спрашивали про детское кресло (новая короткая анкета): спросим один раз здесь. */
+  askChildSeat: boolean;
   routes: { directionId: number; fromSide: Side; label: string; price: number }[];
   days: DayOption[];
   last: TripView | null;
@@ -197,6 +199,22 @@ const steps: Step<TripState>[] = [
     },
   },
   {
+    id: 'childSeat',
+    when: (s) => s.askChildSeat,
+    run: async (w, s) => {
+      const a = await w.ask({
+        text: t('trip-ask-child-seat'),
+        rows: column([
+          { text: t('btn-yes'), data: 'y' },
+          { text: t('btn-no'), data: 'n' },
+        ]),
+      });
+      if (a.kind !== 'btn') return nav(a) ?? 'back';
+      await w.ext(() => setChildSeat(s.userId, a.data === 'y'));
+      return 'next';
+    },
+  },
+  {
     id: 'summary',
     run: async (w, s) => {
       s.reviewed = true;
@@ -254,6 +272,7 @@ export async function tripCreate(conv: MyConversation, ctx: Context, mode: 'new'
     return {
       userId: user.id,
       maxSeats: seatsCap(driver),
+      askChildSeat: driver.childSeat === null,
       routes: dirs.flatMap((d) =>
         (['a', 'b'] as const).map((side) => ({ directionId: d.id, fromSide: side, label: routeLabel(d, side), price: d.price })),
       ),

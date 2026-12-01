@@ -12,6 +12,7 @@ import { tripShareLink } from '../../services/links.js';
 import { listHeldParcels, listTripParcels } from '../../services/parcels.js';
 import { getTrip, lastTrip, listDriverTrips, type TripView } from '../../services/trips.js';
 import { passengerMarks, ratedBookings, ratingOf } from '../../services/ratings.js';
+import { setChildSeat } from '../../services/drivers.js';
 import { setActiveRole } from '../../services/users.js';
 import {
   acceptBookingAction,
@@ -90,6 +91,13 @@ driver.callbackQuery('d:photos', async (ctx) => {
   await ctx.answerCallbackQuery();
   await enter(ctx, 'driverPhotos');
 });
+/** Детское кресло: переключатель в «Мои данные», без повторной проверки админом. */
+driver.callbackQuery(/^d:cs:([yn])$/, async (ctx) => {
+  const d = await requireDriver(ctx);
+  if (!d) return;
+  await setChildSeat(d.userId, ctx.match[1] === 'y');
+  await driverData(ctx);
+});
 
 export async function driverData(ctx: MyContext): Promise<void> {
   const d = await requireDriver(ctx);
@@ -99,6 +107,7 @@ export async function driverData(ctx: MyContext): Promise<void> {
     driverCard(d, { rating: await ratingOf(d.userId, 'driver') }),
     kb([
       [d.status === 'photos_requested' && { text: t('btn-send-photos'), data: 'd:photos' }],
+      [{ text: t(d.childSeat ? 'btn-child-seat-off' : 'btn-child-seat-on'), data: d.childSeat ? 'd:cs:n' : 'd:cs:y' }],
       [{ text: t('btn-edit-form'), data: 'd:form' }],
     ]),
   );

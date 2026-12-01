@@ -151,7 +151,8 @@ export interface FormData {
 }
 
 export interface DriverHome {
-  driver: { name: string; status: string; badge: boolean; seats: number; rejectReason: string | null };
+  /** childSeat: null — водителя ещё не спрашивали про детское кресло. */
+  driver: { name: string; status: string; badge: boolean; seats: number; childSeat: boolean | null; rejectReason: string | null };
   trips: Trip[];
   pending: { booking: Booking; trip: Trip }[];
   openRequests: number;

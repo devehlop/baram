@@ -30,7 +30,7 @@ import { parseMaxJson } from '../max/client.js';
 import { localIdOf } from '../max/ids.js';
 import { getBooking, listTripBookings, listUserBookings, type BookingView } from '../services/bookings.js';
 import { getLocality, listDirections, listLocalities, routeLabel } from '../services/directions.js';
-import { driverDirectionIds, getDriver, seatsCap } from '../services/drivers.js';
+import { driverDirectionIds, getDriver, seatsCap, setChildSeat } from '../services/drivers.js';
 import { getRequest, listOpenRequestsForDriver, listUserOpenRequests } from '../services/requests.js';
 import { listAddresses, listPassengers, savePassenger } from '../services/saved.js';
 import { listRoutes, openRequests, openTrips, requestForSelf } from '../services/board.js';
@@ -122,6 +122,8 @@ const tripBody = z.object({
   villagesNote: z.string().trim().max(120).nullish(),
   seats: z.number().int().min(1).max(6),
   trunk: z.enum(['free', 'half', 'full']),
+  /** Ответ на вопрос «есть ли детское кресло» — Mini App спрашивает его один раз, если водитель ещё не отвечал. */
+  childSeat: z.boolean().optional(),
   // Цену водитель не задаёт: она берётся из направления. Поле от старых версий Mini App игнорируется.
 });
 
@@ -364,7 +366,7 @@ export function createApi(opts: ApiOptions): Hono<Env> {
     const dirIds = await driverDirectionIds(user.id);
     const dirs = (await listDirections()).filter((x) => dirIds.includes(x.id));
     return c.json({
-      driver: { name: user.name, status: d.status, badge: d.badge, seats: seatsCap(d), rejectReason: d.rejectReason },
+      driver: { name: user.name, status: d.status, badge: d.badge, seats: seatsCap(d), childSeat: d.childSeat, rejectReason: d.rejectReason },
       trips,
       pending,
       openRequests: d.status === 'approved' ? (await listOpenRequestsForDriver(user.id)).length : 0,
@@ -382,6 +384,9 @@ export function createApi(opts: ApiOptions): Hono<Env> {
 
   api.post('/api/driver/trips', async (c) => {
     const b = tripBody.parse(await c.req.json());
+    if (b.childSeat !== undefined && (await getDriver(c.get('user').id))?.childSeat === null) {
+      await setChildSeat(c.get('user').id, b.childSeat);
+    }
     const res = await publishTrip({
       driverId: c.get('user').id,
       directionId: b.directionId,

@@ -289,7 +289,7 @@ export function PostTripScreen({ repeat }: { repeat?: boolean }) {
   const last = repeat ? data?.last : null;
   const [f, setF] = useState<{
     route: number; day: string; time: string; pickupMode: PickupMode; points: string; villages: boolean; villagesNote: string;
-    seats: number; trunk: Trunk;
+    seats: number; trunk: Trunk; childSeat: boolean | null;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -316,7 +316,10 @@ export function PostTripScreen({ repeat }: { repeat?: boolean }) {
     villagesNote: last?.villagesNote ?? '',
     seats: Math.min(last?.seatsTotal ?? Math.min(3, data.driver.seats), data.driver.seats),
     trunk: last?.trunk ?? 'free',
+    // Спрашиваем один раз, пока водитель не ответил (короткая анкета этого не спрашивает).
+    childSeat: null,
   };
+  const askChildSeat = data.driver.childSeat === null;
   const set = (p: Partial<typeof form>) => { setF({ ...form, ...p }); setProblem(null); };
 
   if (posted) {
@@ -341,7 +344,7 @@ export function PostTripScreen({ repeat }: { repeat?: boolean }) {
   const minutes = parseTime(form.time);
   const route = data.routes[form.route];
   const pointsOk = form.pickupMode === 'door' || form.points.trim().length > 0;
-  const ready = !!route && minutes !== null && pointsOk;
+  const ready = !!route && minutes !== null && pointsOk && (!askChildSeat || form.childSeat !== null);
 
   const publish = async () => {
     if (!route || minutes === null) return;
@@ -351,6 +354,7 @@ export function PostTripScreen({ repeat }: { repeat?: boolean }) {
         directionId: route.directionId, fromSide: route.fromSide, day: form.day, minutes,
         pickupMode: form.pickupMode, pickupPoints: form.points, villages: form.villages, villagesNote: form.villagesNote || null,
         seats: form.seats, trunk: form.trunk,
+        ...(askChildSeat && form.childSeat !== null ? { childSeat: form.childSeat } : {}),
       });
       haptic('success');
       setPosted(res);
@@ -363,7 +367,7 @@ export function PostTripScreen({ repeat }: { repeat?: boolean }) {
     }
   };
 
-  const seg = <T extends string | number | boolean>(items: { value: T; label: string }[], value: T, onPick: (v: T) => void) => (
+  const seg = <T extends string | number | boolean>(items: { value: T; label: string }[], value: T | null, onPick: (v: T) => void) => (
     <div className="seg">
       {items.map((it) => (
         <button type="button" className="seg__item" key={String(it.value)} aria-pressed={it.value === value} onClick={() => onPick(it.value)}>{it.label}</button>
@@ -396,6 +400,10 @@ export function PostTripScreen({ repeat }: { repeat?: boolean }) {
         {seg(Array.from({ length: data.driver.seats }, (_, i) => ({ value: i + 1, label: String(i + 1) })), form.seats, (v) => set({ seats: v }))}</div>
       <div className="field"><span className="field__label">Багажник</span>
         {seg(TRUNKS.map((t) => ({ value: t.trunk, label: t.label })), form.trunk, (v) => set({ trunk: v }))}</div>
+      {askChildSeat && (
+        <div className="field"><span className="field__label">Есть ли в машине детское кресло? Спросим один раз</span>
+          {seg([{ value: true, label: 'Да' }, { value: false, label: 'Нет' }], form.childSeat, (v) => set({ childSeat: v }))}</div>
+      )}
       {route && (
         <>
           <div className="rows">

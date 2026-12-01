@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { signInitData, verifyInitData } from '../src/api/auth.js';
 import { createApi } from '../src/api/server.js';
 import { getBooking } from '../src/services/bookings.js';
+import { getDriver } from '../src/services/drivers.js';
 import { getTrip } from '../src/services/trips.js';
-import { approvedDriver, passenger, postTrip, setup, type Harness } from './helpers.js';
+import { approvedDriver, dbId, passenger, postTrip, setup, type Harness } from './helpers.js';
 
 const TOKEN = '1:TEST';
 const NOW = '2026-11-10T06:00:00Z';
@@ -263,5 +264,23 @@ describe('фото машины и аватарки в Mini App', () => {
     // Заявку отменили — её фото больше не отдаётся чужим.
     await h.user(101).pressData(`p:rqx:${self.json.request.id}`);
     expect((await image(102, `/api/requests/${self.json.request.id}/avatar`)).status).toBe(404);
+  });
+});
+
+describe('водитель с короткой анкетой в Mini App', () => {
+  it('рейс: до 6 мест и один раз вопрос про кресло', async () => {
+    await approvedDriver(h, 201, 'Ильдар', '+79170000001', { short: true });
+
+    const home = await call(201, 'GET', '/api/driver/home');
+    expect(home.json.driver).toMatchObject({ seats: 6, childSeat: null });
+
+    const trip = { directionId: 1, fromSide: 'a', day: '2026-11-10', minutes: 17 * 60, pickupMode: 'door', villages: false, seats: 6, trunk: 'free', childSeat: true };
+    const posted = await call(201, 'POST', '/api/driver/trips', trip);
+    expect(posted.json.trip).toMatchObject({ seatsTotal: 6 });
+    expect((await getDriver(await dbId(201)))!.childSeat).toBe(true);
+    // Ответ сохраняется один раз: дальше поле не меняет данные водителя.
+    await call(201, 'POST', '/api/driver/trips', { ...trip, minutes: 19 * 60, childSeat: false });
+    expect((await getDriver(await dbId(201)))!.childSeat).toBe(true);
+
   });
 });
