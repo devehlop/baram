@@ -133,6 +133,11 @@ export async function setChildSeat(userId: number, childSeat: boolean): Promise<
   await app.db.update(drivers).set({ childSeat, updatedAt: now() }).where(eq(drivers.userId, userId));
 }
 
+/** Реквизиты для предоплаты за крупный багаж. Меняются без повторной проверки админом. */
+export async function setPayDetails(userId: number, payPhone: string, payBank: string): Promise<void> {
+  await app.db.update(drivers).set({ payPhone, payBank, updatedAt: now() }).where(eq(drivers.userId, userId));
+}
+
 export async function updateCarPhotos(userId: number, photos: string[]): Promise<void> {
   await keepMaxPhotos(photos);
   await app.db

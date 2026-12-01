@@ -91,6 +91,11 @@ driver.callbackQuery('d:photos', async (ctx) => {
   await ctx.answerCallbackQuery();
   await enter(ctx, 'driverPhotos');
 });
+driver.callbackQuery('d:pay', async (ctx) => {
+  await ctx.answerCallbackQuery();
+  if (!(await requireDriver(ctx))) return;
+  await enter(ctx, 'payDetails');
+});
 /** Детское кресло: переключатель в «Мои данные», без повторной проверки админом. */
 driver.callbackQuery(/^d:cs:([yn])$/, async (ctx) => {
   const d = await requireDriver(ctx);
@@ -107,6 +112,7 @@ export async function driverData(ctx: MyContext): Promise<void> {
     driverCard(d, { rating: await ratingOf(d.userId, 'driver') }),
     kb([
       [d.status === 'photos_requested' && { text: t('btn-send-photos'), data: 'd:photos' }],
+      [{ text: t(d.payPhone ? 'btn-change-pay' : 'btn-set-pay'), data: 'd:pay' }],
       [{ text: t(d.childSeat ? 'btn-child-seat-off' : 'btn-child-seat-on'), data: d.childSeat ? 'd:cs:n' : 'd:cs:y' }],
       [{ text: t('btn-edit-form'), data: 'd:form' }],
     ]),

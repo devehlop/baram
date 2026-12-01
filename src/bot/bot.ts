@@ -10,6 +10,7 @@ import { getUserByTg } from '../services/users.js';
 import type { MyContext } from './context.js';
 import { driverForm, driverPhotos } from './conversations/driverForm.js';
 import { parcel } from './conversations/parcel.js';
+import { payDetails } from './conversations/payDetails.js';
 import { prompt } from './conversations/prompt.js';
 import { registration } from './conversations/registration.js';
 import { search } from './conversations/search.js';
@@ -69,6 +70,7 @@ export function createBot(token: string, client?: ApiClientOptions): Bot<MyConte
   pm.use(createConversation(registration, 'registration'));
   pm.use(createConversation(driverForm, 'driverForm'));
   pm.use(createConversation(driverPhotos, 'driverPhotos'));
+  pm.use(createConversation(payDetails, 'payDetails'));
   pm.use(createConversation(tripCreate, 'tripCreate'));
   pm.use(createConversation(search, 'search'));
   pm.use(createConversation(parcel, 'parcel'));

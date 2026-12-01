@@ -268,8 +268,9 @@ describe('фото машины и аватарки в Mini App', () => {
 });
 
 describe('водитель с короткой анкетой в Mini App', () => {
-  it('рейс: до 6 мест и один раз вопрос про кресло', async () => {
-    await approvedDriver(h, 201, 'Ильдар', '+79170000001', { short: true });
+  it('рейс: до 6 мест и один раз вопрос про кресло; бронь с багажом без реквизитов', async () => {
+    const d = await approvedDriver(h, 201, 'Ильдар', '+79170000001', { short: true });
+    await passenger(h, 101, 'Айгуль', '+79170000002');
 
     const home = await call(201, 'GET', '/api/driver/home');
     expect(home.json.driver).toMatchObject({ seats: 6, childSeat: null });
@@ -282,5 +283,11 @@ describe('водитель с короткой анкетой в Mini App', () =
     await call(201, 'POST', '/api/driver/trips', { ...trip, minutes: 19 * 60, childSeat: false });
     expect((await getDriver(await dbId(201)))!.childSeat).toBe(true);
 
+    const made = await call(101, 'POST', '/api/bookings', { ...ride, tripId: posted.json.trip.id, baggage: 'many' });
+    expect(made.status).toBe(200);
+    await d.press('Принять');
+    const mine = await call(101, 'GET', `/api/bookings/${made.json.booking.id}`);
+    expect(mine.json.booking).toMatchObject({ prepayRequired: true });
+    expect(mine.json.trip.driver).toMatchObject({ payPhone: null, payBank: null, plate: 'А123ВС116' });
   });
 });

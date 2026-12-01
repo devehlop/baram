@@ -20,7 +20,7 @@ import { seed } from '../src/db/seed.js';
 import { addDays, fromDayMinutes, todayKey } from '../src/lib/time.js';
 import { saveAddress } from '../src/services/saved.js';
 import { addVillage } from '../src/services/directions.js';
-import { grantPrivilege, setChildSeat, setDriverStatus, submitDriverForm } from '../src/services/drivers.js';
+import { grantPrivilege, setChildSeat, setDriverStatus, setPayDetails, submitDriverForm } from '../src/services/drivers.js';
 import { setSetting } from '../src/services/settings.js';
 import { createUser } from '../src/services/users.js';
 
@@ -71,6 +71,7 @@ async function driver(tg: number, name: string, fullName: string, car: string, c
   const carPhotos = [0, 1, 2].map((i) => `car-${photo}-${i}`);
   await submitDriverForm(u.id, { fullName, car, carColor: color, plate, carPhotos });
   await setChildSeat(u.id, childSeat);
+  await setPayDetails(u.id, `+7917000${tg}`, 'Сбербанк');
   await setDriverStatus(u.id, 'approved', null);
   return u;
 }
