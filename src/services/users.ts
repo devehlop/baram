@@ -1,7 +1,8 @@
-import { and, desc, eq, gte, ilike, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, ilike, lt, ne, or, sql } from 'drizzle-orm';
 import { app } from '../app.js';
-import { bookings, users, type Restriction, type Role, type UserRow } from '../db/schema.js';
+import { bookings, users, visitors, type Restriction, type Role, type UserRow } from '../db/schema.js';
 import { now } from '../lib/time.js';
+import { MAX_ID_BASE } from '../max/ids.js';
 import { loadSettings } from './settings.js';
 
 export async function getUserByTg(telegramId: number): Promise<UserRow | undefined> {
@@ -146,4 +147,18 @@ export async function sourceStats(since?: Date): Promise<SourceStat[]> {
     .groupBy(users.source)
     .orderBy(desc(sql`count(distinct ${users.id})`), users.source);
   return rows;
+}
+
+/**
+ * Кому уходит рассылка: все, кто хоть раз писал боту в Telegram, — и зарегистрированные,
+ * и нажавшие только «Старт». Люди из MAX сюда не входят, заблокированные админом — тоже.
+ */
+export async function broadcastRecipients(): Promise<number[]> {
+  const [seen, registered] = await Promise.all([
+    app.db.select({ id: visitors.telegramId }).from(visitors).where(lt(visitors.telegramId, MAX_ID_BASE)),
+    app.db.select({ id: users.telegramId, restriction: users.restriction }).from(users).where(lt(users.telegramId, MAX_ID_BASE)),
+  ]);
+  const blocked = new Set(registered.filter((u) => u.restriction === 'blocked').map((u) => u.id));
+  const ids = new Set([...seen, ...registered].map((r) => r.id));
+  return [...ids].filter((id) => id > 0 && !blocked.has(id)).sort((a, b) => a - b);
 }
