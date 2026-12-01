@@ -83,6 +83,13 @@ export function Booking({ id }: { id: number }) {
           Переводите только на этот номер. Водитель и админ не просят перевести на другой.
         </div>
       )}
+      {b.prepayRequired && waiting && !b.prepayReceived && !d.payPhone && (
+        <div className="notice notice--gold">
+          <b>Предоплата за крупный багаж — {money(me.prepay ?? 600)}</b><br />
+          Водитель ещё не указал номер для перевода. Как только укажет, он появится здесь и придёт в чат.<br />
+          Переводите только на номер, который пришлёт бот.
+        </div>
+      )}
       {b.prepayRequired && b.prepayReceived && <div className="notice notice--ok">Водитель получил предоплату за багаж</div>}
       {!b.isSelf && st >= 0 && st < 4 && <div className="notice notice--ok">Вы получаете статусы поездки: «в машине» и «доехали»</div>}
       {b.lateCancel && <div className="notice notice--alert">Поздняя отмена — она осталась в истории.</div>}

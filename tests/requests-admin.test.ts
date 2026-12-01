@@ -258,16 +258,11 @@ describe('админ в боте', () => {
     await d.contact('+79170000009');
     await d.text('Сафин Рамиль Ильдарович');
     await d.press('Kia Rio');
-    await d.text('2021');
     await d.press('Серый');
     await d.text('В777ВВ116');
-    await d.press('4');
-    await d.press('Нет');
     await d.photo('a');
     await d.photo('b');
     await d.press('Готово');
-    await d.press('Тот же');
-    await d.press('Т-Банк');
     await d.press('Отправить на проверку');
     const id = (await getUserByTg(202))!.id;
 

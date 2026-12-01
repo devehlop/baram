@@ -17,7 +17,7 @@ import {
 } from '../db/schema.js';
 import { addDays, dayEnd, dayKey, dayStart, now, todayKey } from '../lib/time.js';
 import { cityOf, otherSide, routeLabel } from './directions.js';
-import { activePrivileges } from './drivers.js';
+import { activePrivileges, seatsCap } from './drivers.js';
 import { ratingsOf, type RatingSummary } from './ratings.js';
 import { loadSettings } from './settings.js';
 
@@ -60,12 +60,13 @@ export interface TripView {
     phone: string;
     telegramId: number;
     car: string;
-    carYear: number;
+    carYear: number | null;
     carColor: string;
     plate: string;
     childSeat: boolean;
-    payPhone: string;
-    payBank: string;
+    /** null — водитель ещё не указал реквизиты для предоплаты. */
+    payPhone: string | null;
+    payBank: string | null;
     /** file_id фото машины из анкеты, по порядку: спереди, сбоку, салон. */
     photos: string[];
     badge: boolean;
@@ -127,7 +128,7 @@ export async function toTripViews(rows: Joined[]): Promise<TripView[]> {
       carYear: d.carYear,
       carColor: d.carColor,
       plate: d.plate,
-      childSeat: d.childSeat,
+      childSeat: d.childSeat ?? false,
       payPhone: d.payPhone,
       payBank: d.payBank,
       photos: d.carPhotos,
@@ -178,7 +179,7 @@ export async function validateTrip(input: TripInput): Promise<TripProblem | null
     .innerJoin(users, eq(users.id, drivers.userId))
     .where(eq(drivers.userId, input.driverId));
   if (!driver || driver.d.status !== 'approved' || driver.u.restriction === 'blocked') return 'not_approved';
-  if (input.seats < 1 || input.seats > driver.d.seats) return 'seats';
+  if (input.seats < 1 || input.seats > seatsCap(driver.d)) return 'seats';
   if (input.departsAt <= now()) return 'past';
 
   const day = dayKey(input.departsAt);

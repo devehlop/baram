@@ -71,7 +71,7 @@ export interface Trip {
   driver: {
     name: string;
     car: string;
-    carYear: number;
+    carYear: number | null;
     carColor: string;
     childSeat: boolean;
     badge: boolean;
@@ -83,8 +83,8 @@ export interface Trip {
     // Открываются после подтверждения брони:
     plate?: string;
     phone?: string;
-    payPhone?: string;
-    payBank?: string;
+    payPhone?: string | null;
+    payBank?: string | null;
     fullName?: string;
   };
 }
@@ -151,7 +151,8 @@ export interface FormData {
 }
 
 export interface DriverHome {
-  driver: { name: string; status: string; badge: boolean; seats: number; rejectReason: string | null };
+  /** childSeat: null — водителя ещё не спрашивали про детское кресло. */
+  driver: { name: string; status: string; badge: boolean; seats: number; childSeat: boolean | null; rejectReason: string | null };
   trips: Trip[];
   pending: { booking: Booking; trip: Trip }[];
   openRequests: number;

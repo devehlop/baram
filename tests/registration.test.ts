@@ -75,7 +75,7 @@ describe('регистрация', () => {
     expect(u.last()).toContain('Вы едете как пассажир или вы водитель?');
   });
 
-  it('водитель: после регистрации идёт анкета, она уходит админу', async () => {
+  it('водитель: после регистрации короткая анкета — ФИО, машина, цвет, номер, фото — и она уходит админу', async () => {
     const d = h.user(202);
     const admin = h.user(ADMIN_ID);
     await d.text('/start');
@@ -83,34 +83,43 @@ describe('регистрация', () => {
     await d.press('Я водитель');
     await d.text('Ильдар');
     await d.contact('+79170001122');
+    expect(d.all()).toContain('короткая анкета водителя');
     expect(d.last()).toContain('как в водительских правах');
     await d.text('Галиев Ильдар Ринатович');
     await d.press('Lada Largus');
-    await d.text('19'); // ошибка ввода
-    expect(d.last()).toContain('четырьмя цифрами');
-    await d.text('2019');
     await d.press('Белый');
     await d.text('а123вс 116');
-    await d.press('4');
-    await d.press('Да');
+    expect(d.last()).toContain('2–4 фото вашей машины');
+    expect(d.last()).toContain('Номер в кадре не обязателен');
     await d.photo('p1');
     expect(d.buttons()).not.toContain('Готово');
     await d.photo('p2');
     await d.press('Готово');
-    await d.press('Тот же');
-    await d.press('Сбербанк');
+    // Год, места, кресло и реквизиты в анкете больше не спрашиваем.
     expect(d.last()).toContain('Проверьте анкету');
     expect(d.last()).toContain('А123ВС116');
+    expect(d.last()).not.toContain('Предоплата');
 
     // «Исправить» меняет одно поле и возвращает к итогу.
     await d.press('Исправить');
-    await d.press('Места');
-    await d.press('6');
-    expect(d.last()).toContain('Мест для пассажиров: 6');
+    expect(d.buttons()).toEqual(expect.arrayContaining(['ФИО', 'Машина', 'Цвет', 'Госномер', 'Фото']));
+    for (const gone of ['Год', 'Места', 'Кресло', 'Номер СБП', 'Банк']) expect(d.buttons()).not.toContain(gone);
+    await d.press('Цвет');
+    await d.press('Серый');
+    expect(d.last()).toContain('Lada Largus, Серый');
 
     await d.press('Отправить на проверку');
     const driver = await getDriver((await getUserByTg(202))!.id);
-    expect(driver).toMatchObject({ status: 'pending', plate: 'А123ВС116', seats: 6, carPhotos: ['p1', 'p2'], payPhone: '+79170001122' });
+    expect(driver).toMatchObject({
+      status: 'pending',
+      plate: 'А123ВС116',
+      carColor: 'Серый',
+      carPhotos: ['p1', 'p2'],
+      carYear: null,
+      seats: null,
+      childSeat: null,
+      payPhone: null,
+    });
     expect(d.last()).toContain('Анкета отправлена на проверку');
     expect(admin.all()).toContain('Новая анкета водителя');
     expect(admin.buttons()).toEqual(['✅ Одобрить', 'Отклонить', 'Запросить фото заново']);
@@ -125,7 +134,7 @@ describe('регистрация', () => {
     await d.contact('+79170001133');
     await d.text('Сафин Рамиль');
     await d.press('Kia Rio');
-    expect(d.last()).toContain('В каком году');
+    expect(d.last()).toContain('Какого цвета машина?');
     await d.press('Назад');
     expect(d.last()).toContain('Какая у вас машина?');
     await d.press('Назад');
@@ -142,16 +151,11 @@ describe('регистрация', () => {
     await d.contact('+79170001155');
     await d.text('Галиев Ильдар Ринатович');
     await d.press('Lada Largus');
-    await d.text('2019');
     await d.press('Белый');
     await d.text('а123вс 116');
-    await d.press('4');
-    await d.press('Да');
     await d.photo('p1');
     await d.photo('p2');
     await d.press('Готово');
-    await d.press('Тот же');
-    await d.press('Сбербанк');
     await d.press('Отправить на проверку');
 
     await d.text('👤 Мои данные');
@@ -159,11 +163,11 @@ describe('регистрация', () => {
     expect(d.last()).toContain('Проверьте анкету');
     expect(d.last()).toContain('А123ВС116');
     await d.press('Исправить');
-    await d.press('Места');
-    await d.press('2');
+    await d.press('Госномер');
+    await d.text('В456ОР116');
     await d.press('Отправить на проверку');
     const driver = await getDriver((await getUserByTg(204))!.id);
-    expect(driver).toMatchObject({ status: 'pending', seats: 2, carPhotos: ['p1', 'p2'], plate: 'А123ВС116' });
+    expect(driver).toMatchObject({ status: 'pending', carPhotos: ['p1', 'p2'], plate: 'В456ОР116' });
     expect(admin.all()).toContain('Новая анкета водителя');
   });
 });

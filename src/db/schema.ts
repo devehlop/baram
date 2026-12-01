@@ -96,14 +96,17 @@ export const drivers = pgTable('drivers', {
     .references(() => users.id),
   fullName: text('full_name').notNull(),
   car: text('car').notNull(),
-  carYear: integer('car_year').notNull(),
+  /** Год, места и кресло в анкете больше не спрашиваем; null — водитель не указывал. */
+  carYear: integer('car_year'),
   carColor: text('car_color').notNull(),
   plate: text('plate').notNull(),
-  seats: integer('seats').notNull(),
-  childSeat: boolean('child_seat').notNull().default(false),
+  seats: integer('seats'),
+  /** null — ещё не спрашивали: спросим при первом рейсе. Для поиска null = кресла нет. */
+  childSeat: boolean('child_seat'),
   carPhotos: jsonb('car_photos').$type<string[]>().notNull().default([]),
-  payPhone: text('pay_phone').notNull(),
-  payBank: text('pay_bank').notNull(),
+  /** Реквизиты для предоплаты: спрашиваем, когда впервые понадобятся, не в анкете. */
+  payPhone: text('pay_phone'),
+  payBank: text('pay_bank'),
   status: text('status').$type<DriverStatus>().notNull().default('pending'),
   rejectReason: text('reject_reason'),
   reviewedBy: integer('reviewed_by').references(() => users.id),

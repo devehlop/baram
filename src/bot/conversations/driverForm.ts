@@ -1,6 +1,6 @@
 import type { Context } from 'grammy';
 import { t } from '../../i18n.js';
-import { esc, fmtPhone, normalizePhone, normalizePlate } from '../../lib/format.js';
+import { esc, normalizePlate } from '../../lib/format.js';
 import { getDriver, submitDriverForm, updateCarPhotos, type DriverFormInput } from '../../services/drivers.js';
 import { getUserByTg, setActiveRole } from '../../services/users.js';
 import type { MyConversation } from '../context.js';
@@ -8,11 +8,10 @@ import { notifyAdminsNewDriver } from '../notify.js';
 import { showMenu } from '../ui/menu.js';
 import { column, grid, runSteps, Wizard, type Outcome, type Step } from '../wizard.js';
 
-type FormState = Partial<DriverFormInput> & { ownPhone: string };
+type FormState = Partial<DriverFormInput>;
 
 const CARS = ['Lada Largus', 'Lada Granta', 'Lada Vesta', 'Hyundai Solaris', 'Kia Rio', 'Volkswagen Polo', 'Renault Logan'];
 const COLORS = ['color-white', 'color-black', 'color-gray', 'color-silver', 'color-blue', 'color-red'];
-const BANKS = ['Сбербанк', 'Т-Банк', 'Альфа-Банк', 'ВТБ', 'Ак Барс Банк'];
 const MIN_PHOTOS = 2;
 const MAX_PHOTOS = 4;
 
@@ -77,21 +76,6 @@ const steps: Step<FormState>[] = [
     },
   },
   {
-    id: 'year',
-    run: async (w, s) => {
-      const ok = (v: string) => /^\d{4}$/.test(v) && Number(v) >= 1980 && Number(v) <= new Date().getFullYear() + 1;
-      const a = await w.ask({
-        text: t('drv-ask-year'),
-        acceptText: true,
-        hint: t('drv-year-hint'),
-        validate: (v) => (ok(v) ? null : t('drv-year-hint')),
-      });
-      if (a.kind !== 'text') return nav(a) ?? 'back';
-      s.carYear = Number(a.text);
-      return 'next';
-    },
-  },
-  {
     id: 'color',
     run: async (w, s) => {
       const a = await w.ask({
@@ -121,69 +105,11 @@ const steps: Step<FormState>[] = [
     },
   },
   {
-    id: 'seats',
-    run: async (w, s) => {
-      const a = await w.ask({
-        text: t('drv-ask-seats'),
-        rows: grid([1, 2, 3, 4, 5, 6].map((n) => ({ text: String(n), data: String(n) })), 3),
-      });
-      if (a.kind !== 'btn') return nav(a) ?? 'back';
-      s.seats = Number(a.data);
-      return 'next';
-    },
-  },
-  {
-    id: 'childSeat',
-    run: async (w, s) => {
-      const a = await w.ask({
-        text: t('drv-ask-child-seat'),
-        rows: column([
-          { text: t('btn-yes'), data: 'y' },
-          { text: t('btn-no'), data: 'n' },
-        ]),
-      });
-      if (a.kind !== 'btn') return nav(a) ?? 'back';
-      s.childSeat = a.data === 'y';
-      return 'next';
-    },
-  },
-  {
     id: 'photos',
     run: async (w, s) => {
       const res = await collectPhotos(w);
       if (res === 'back' || res === 'home') return res;
       s.carPhotos = res;
-      return 'next';
-    },
-  },
-  {
-    id: 'payPhone',
-    run: async (w, s) => {
-      const a = await w.ask({
-        text: t('drv-ask-pay-phone'),
-        rows: [[{ text: t('drv-pay-same', { phone: fmtPhone(s.ownPhone) }), data: 'same' }]],
-        acceptText: true,
-        hint: t('drv-pay-phone-hint'),
-        validate: (v) => (normalizePhone(v) ? null : t('drv-pay-phone-hint')),
-      });
-      if (a.kind === 'btn') s.payPhone = s.ownPhone;
-      else if (a.kind === 'text') s.payPhone = normalizePhone(a.text)!;
-      else return nav(a) ?? 'back';
-      return 'next';
-    },
-  },
-  {
-    id: 'payBank',
-    run: async (w, s) => {
-      const a = await w.ask({
-        text: t('drv-ask-bank'),
-        rows: grid(BANKS.map((b, i) => ({ text: b, data: `b${i}` })), 2),
-        acceptText: true,
-        validate: lengthBetween(2, 40),
-      });
-      if (a.kind === 'btn') s.payBank = BANKS[Number(a.data.slice(1))];
-      else if (a.kind === 'text') s.payBank = a.text;
-      else return nav(a) ?? 'back';
       return 'next';
     },
   },
@@ -194,14 +120,9 @@ const steps: Step<FormState>[] = [
         text: t('drv-summary', {
           fullName: esc(s.fullName),
           car: esc(s.car),
-          year: String(s.carYear),
           color: esc(s.carColor),
           plate: esc(s.plate),
-          seats: s.seats,
-          childSeat: t(s.childSeat ? 'btn-yes' : 'btn-no'),
           photos: s.carPhotos?.length ?? 0,
-          payPhone: fmtPhone(s.payPhone),
-          payBank: esc(s.payBank),
         }),
         rows: column([
           { text: t('btn-send-for-review'), data: 'ok' },
@@ -224,16 +145,16 @@ const steps: Step<FormState>[] = [
   },
 ];
 
-/** Анкета водителя: 10 коротких вопросов, итог, отправка на проверку админу. */
+/** Анкета водителя: ФИО, машина, цвет, госномер, фото → итог → проверка админом. Остальное спросим, когда понадобится. */
 export async function runDriverForm(w: Wizard, telegramId: number): Promise<void> {
   const user = await w.ext(() => getUserByTg(telegramId));
   if (!user) return;
-  const state: FormState = { ownPhone: user.phone };
+  const state: FormState = {};
   // Анкета уже есть (на проверке или отклонена): открываем её готовой, с кнопкой «Исправить».
   const existing = await w.ext(() => getDriver(user.id));
   if (existing) {
-    const { fullName, car, carYear, carColor, plate, seats, childSeat, carPhotos, payPhone, payBank } = existing;
-    Object.assign(state, { fullName, car, carYear, carColor, plate, seats, childSeat, carPhotos, payPhone, payBank });
+    const { fullName, car, carColor, plate, carPhotos } = existing;
+    Object.assign(state, { fullName, car, carColor, plate, carPhotos });
   }
   const res = await runSteps(w, steps, state, existing ? 'summary' : undefined);
   if (res === 'home') {
@@ -244,8 +165,7 @@ export async function runDriverForm(w: Wizard, telegramId: number): Promise<void
     return;
   }
   await w.ext(async () => {
-    const { ownPhone: _own, ...form } = state;
-    await submitDriverForm(user.id, form as DriverFormInput);
+    await submitDriverForm(user.id, state as DriverFormInput);
     await setActiveRole(user.id, 'driver');
     const u = await getUserByTg(telegramId);
     if (u) await showMenu(u, t('drv-form-sent'));

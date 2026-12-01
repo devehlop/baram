@@ -57,7 +57,16 @@ import {
 } from '../services/parcels.js';
 import { getRating, passengerMarks, rateBooking, ratingOf, type RateResult, type RatingSummary } from '../services/ratings.js';
 import { loadSettings } from '../services/settings.js';
-import { cancelTrip, completeTrip, createTrip, getTrip, setTripDeparted, type TripInput, type TripView } from '../services/trips.js';
+import {
+  cancelTrip,
+  completeTrip,
+  createTrip,
+  getTrip,
+  listDriverTrips,
+  setTripDeparted,
+  type TripInput,
+  type TripView,
+} from '../services/trips.js';
 import { getUser } from '../services/users.js';
 import { driverReviewKb } from './notify.js';
 import { kb, notifyAdmins, notifyUser, send, sendPhotos } from './tg.js';
@@ -69,6 +78,7 @@ import {
   driverCard,
   parcelCard,
   parcelForSender,
+  prepayBlock,
   requestCard,
   starsRow,
   tripCard,
@@ -308,7 +318,34 @@ export async function acceptBookingAction(bookingId: number, driverId: number): 
   const b = (await getBooking(bookingId))!;
   const s = await loadSettings();
   await tellRiders(b, `${t('bk-accepted')}\n\n${bookingForPassenger(b, trip, s.big_baggage_prepay)}`, passengerBookingKb(b));
+  await askPayDetailsIfMissing(b, trip);
   return true;
+}
+
+/** Принята бронь с предоплатой за багаж, а реквизитов у водителя ещё нет: просим их указать. */
+async function askPayDetailsIfMissing(b: BookingView, trip: TripView): Promise<void> {
+  if (!b.prepayRequired || b.prepayReceived || (trip.driver.payPhone && trip.driver.payBank)) return;
+  const s = await loadSettings();
+  await send(
+    trip.driver.telegramId,
+    t('drv-pay-needed', { amount: money(s.big_baggage_prepay) }),
+    kb([[{ text: t('btn-set-pay'), data: 'd:pay' }]]),
+  );
+}
+
+/**
+ * Водитель указал реквизиты: пассажирам, которые ждут их для предоплаты, отправляем номер для перевода.
+ * changed — номер сменился: кто-то мог уже перевести на старый, поэтому предупреждаем не платить дважды.
+ */
+export async function sendPrepayDetails(driverId: number, changed = false): Promise<void> {
+  const s = await loadSettings();
+  for (const trip of await listDriverTrips(driverId)) {
+    for (const b of await listTripBookings(trip.id, ['accepted', 'confirmed'])) {
+      if (!b.prepayRequired || b.prepayReceived) continue;
+      const block = prepayBlock(trip, s.big_baggage_prepay);
+      await tellRiders(b, changed ? `${t('prepay-number-changed')}\n\n${block}` : block, passengerBookingKb(b));
+    }
+  }
 }
 
 export async function declineBookingAction(bookingId: number, driverId: number): Promise<boolean> {
@@ -451,6 +488,7 @@ export async function takeRequestAction(requestId: number, driverId: number, tri
     `${t('req-taken')}\n\n${bookingForPassenger(res.booking, trip, s.big_baggage_prepay)}`,
     passengerBookingKb(res.booking),
   );
+  await askPayDetailsIfMissing(res.booking, trip);
   await refreshChannel(trip);
   return res;
 }

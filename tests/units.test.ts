@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseAdminIds } from '../src/config.js';
 import { parseNamePhone } from '../src/bot/conversations/prompt.js';
 import { cleanName } from '../src/bot/conversations/registration.js';
-import { shortName } from '../src/bot/ui/cards.js';
+import { carLine, shortName } from '../src/bot/ui/cards.js';
 import { t } from '../src/i18n.js';
 import { fmtPhone, mapsUrl, money, normalizePhone, normalizePlate, splitList } from '../src/lib/format.js';
 import { dayKey, fmtDateTime, fromDayMinutes, parseTime, setZone } from '../src/lib/time.js';
@@ -54,6 +54,8 @@ describe('разбор ввода', () => {
     expect(splitList('ТЦ Мега, Горки; Автовокзал,, ', 5)).toEqual(['ТЦ Мега', 'Горки', 'Автовокзал']);
     expect(money(1500)).toBe('1 500 ₽');
     expect(shortName('Галиев Ильдар Ринатович')).toBe('Ильдар Г.');
+    expect(carLine({ car: 'Kia Rio', carYear: 2019, carColor: 'Серый' })).toBe('Kia Rio, 2019, серый');
+    expect(carLine({ car: 'Kia Rio', carYear: null, carColor: 'Серый' })).toBe('Kia Rio, серый');
     expect(parseNamePhone('Гульнара 8 917 123-45-67')).toEqual({ name: 'Гульнара', phone: '+79171234567' });
     expect(parseNamePhone('89171234567')).toBeNull();
     expect(parseAdminIds('123, 456;789  x')).toEqual([123, 456, 789]);
@@ -84,7 +86,7 @@ describe('тексты', () => {
     expect(t('seats-count', { n: 3 })).toBe('3 места');
     expect(t('seats-count', { n: 5 })).toBe('5 мест');
     expect(t('seats-count', { n: 21 })).toBe('21 место');
-    expect(t('drv-summary', { fullName: 'Я', car: 'Lada', year: '2019', color: 'Белый', plate: 'А1', seats: 4, childSeat: 'Да', photos: 2, payPhone: '+7', payBank: 'Сбер' })).toContain('2019');
+    expect(t('drv-summary', { fullName: 'Я', car: 'Lada', color: 'Белый', plate: 'А1', photos: 2 })).toContain('Lada, Белый');
   });
 });
 

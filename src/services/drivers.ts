@@ -14,17 +14,21 @@ import {
 import { now } from '../lib/time.js';
 import { keepMaxPhotos } from '../max/files.js';
 
+/** Анкета водителя — только то, что нужно админу для проверки и пассажиру для посадки. */
 export interface DriverFormInput {
   fullName: string;
   car: string;
-  carYear: number;
   carColor: string;
   plate: string;
-  seats: number;
-  childSeat: boolean;
   carPhotos: string[];
-  payPhone: string;
-  payBank: string;
+}
+
+/** Сколько пассажиров можно указать в рейсе, если водитель не называл вместимость машины. */
+export const MAX_TRIP_SEATS = 6;
+
+/** Потолок мест в рейсе: вместимость из старой анкеты или общий максимум. */
+export function seatsCap(d: { seats: number | null }): number {
+  return d.seats ?? MAX_TRIP_SEATS;
 }
 
 export interface DriverView {
@@ -34,14 +38,15 @@ export interface DriverView {
   phone: string;
   fullName: string;
   car: string;
-  carYear: number;
+  carYear: number | null;
   carColor: string;
   plate: string;
-  seats: number;
-  childSeat: boolean;
+  seats: number | null;
+  /** null — водителя ещё не спрашивали. */
+  childSeat: boolean | null;
   carPhotos: string[];
-  payPhone: string;
-  payBank: string;
+  payPhone: string | null;
+  payBank: string | null;
   status: DriverStatus;
   rejectReason: string | null;
   restriction: UserRow['restriction'];
@@ -104,7 +109,10 @@ export async function getDriver(userId: number): Promise<DriverView | undefined>
   return toView(row.d, row.u, privs.get(userId));
 }
 
-/** Сохраняет анкету и отправляет её на проверку. Повторная анкета снова уходит админу. */
+/**
+ * Сохраняет анкету и отправляет её на проверку. Повторная анкета снова уходит админу.
+ * Год, места, кресло и реквизиты из старых анкет не трогаем: их в анкете больше нет.
+ */
 export async function submitDriverForm(userId: number, input: DriverFormInput): Promise<void> {
   // Фото из MAX сохраняем у себя сразу: ссылка на файл у MAX временная, а админ посмотрит позже.
   await keepMaxPhotos(input.carPhotos);
@@ -118,6 +126,16 @@ export async function submitDriverForm(userId: number, input: DriverFormInput): 
   for (const d of dirs) {
     await app.db.insert(driverDirections).values({ driverId: userId, directionId: d.id }).onConflictDoNothing();
   }
+}
+
+/** Есть ли детское кресло. Меняется без повторной проверки админом. */
+export async function setChildSeat(userId: number, childSeat: boolean): Promise<void> {
+  await app.db.update(drivers).set({ childSeat, updatedAt: now() }).where(eq(drivers.userId, userId));
+}
+
+/** Реквизиты для предоплаты за крупный багаж. Меняются без повторной проверки админом. */
+export async function setPayDetails(userId: number, payPhone: string, payBank: string): Promise<void> {
+  await app.db.update(drivers).set({ payPhone, payBank, updatedAt: now() }).where(eq(drivers.userId, userId));
 }
 
 export async function updateCarPhotos(userId: number, photos: string[]): Promise<void> {
