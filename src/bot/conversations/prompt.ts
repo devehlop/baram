@@ -12,6 +12,7 @@ import { setRatingComment } from '../../services/ratings.js';
 import { findUsers, getUser, getUserByTg, setRestriction } from '../../services/users.js';
 import { fileComplaint, reportBadRating, reviewDriver } from '../actions.js';
 import type { MyConversation } from '../context.js';
+import { previewScreen, saveDraft } from '../broadcast.js';
 import { kb, send } from '../tg.js';
 import { starsText } from '../ui/cards.js';
 import { column, Wizard, type Opt } from '../wizard.js';
@@ -31,7 +32,8 @@ export type PromptArgs =
   | { kind: 'adminTravel'; id: number }
   | { kind: 'adminPrice'; id: number; route?: string }
   | { kind: 'adminNote'; id: number }
-  | { kind: 'adminResolve'; id: number };
+  | { kind: 'adminResolve'; id: number }
+  | { kind: 'adminBroadcast' };
 
 const REJECT_REASONS = ['reject-reason-mismatch', 'reject-reason-photo', 'reject-reason-other-car'];
 
@@ -60,6 +62,7 @@ interface Question {
   rows?: Opt[][];
   validate?: (v: string) => string | null;
   contact?: boolean;
+  multiline?: boolean;
 }
 
 function question(a: PromptArgs): Question {
@@ -113,6 +116,8 @@ function question(a: PromptArgs): Question {
       return { text: t('adm-note-ask'), validate: between(2, 1000) };
     case 'adminResolve':
       return { text: t('adm-resolve-ask'), validate: between(2, 1000) };
+    case 'adminBroadcast':
+      return { text: t('bc-ask'), validate: between(5, 3500), multiline: true };
   }
 }
 
@@ -128,6 +133,7 @@ export async function prompt(conv: MyConversation, ctx: Context, args: PromptArg
     rows: q.rows,
     acceptText: true,
     acceptContact: q.contact,
+    multiline: q.multiline,
     validate: q.validate,
     back: false,
   });
@@ -247,6 +253,12 @@ export async function prompt(conv: MyConversation, ctx: Context, args: PromptArg
         case 'adminResolve': {
           await resolveComplaint(args.id, adminId, text);
           await say(t('adm-complaint-resolved'), kb([[{ text: t('adm-complaints'), data: 'a:cmp' }]]));
+          return;
+        }
+        case 'adminBroadcast': {
+          saveDraft(telegramId, text);
+          const screen = await previewScreen(telegramId);
+          if (screen) await say(screen.text, screen.markup);
           return;
         }
       }

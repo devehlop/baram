@@ -14,6 +14,7 @@ import { activity, funnel, startsBySource } from '../../services/stats.js';
 import { getTrip } from '../../services/trips.js';
 import { botLink, CHANNEL_SOURCE, DRIVER_SOURCE_PREFIX } from '../../services/links.js';
 import { getUser, setRestriction, sourceStats, userStats, type SourceStat } from '../../services/users.js';
+import { previewScreen, startBroadcast, toggleMaxButton } from '../broadcast.js';
 import { adminBookingDecision, closeRequestByAdmin, offerRequest, reviewDriver, showDriverForReview } from '../actions.js';
 import type { MyContext } from '../context.js';
 import { enter } from '../enter.js';
@@ -49,6 +50,7 @@ export async function adminMenu(ctx: MyContext): Promise<void> {
       [{ text: t('adm-users'), data: 'a:usr' }],
       [{ text: t('adm-stats'), data: 'a:st:7' }, { text: t('adm-sources'), data: 'a:src' }],
       [{ text: t('adm-villages'), data: 'a:vil' }, { text: t('adm-settings'), data: 'a:set' }],
+      [{ text: t('bc-menu'), data: 'a:bc' }],
     ]),
   );
 }
@@ -475,6 +477,24 @@ guarded.callbackQuery(/^a:vil:add:(\d+):([ab])$/, async (ctx) => {
 guarded.callbackQuery(/^a:vil:del:(\d+)$/, async (ctx) => {
   await deactivateVillage(num(ctx));
   await villagesScreen(ctx);
+});
+
+// ——— Рассылка ———
+
+guarded.callbackQuery('a:bc', async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await enter(ctx, 'prompt', { kind: 'adminBroadcast' });
+});
+guarded.callbackQuery('a:bc:mx', async (ctx) => {
+  const screen = toggleMaxButton(ctx.from.id) && (await previewScreen(ctx.from.id));
+  if (!screen) return toast(ctx, t('bc-no-draft'), true);
+  await show(ctx, screen.text, screen.markup);
+});
+guarded.callbackQuery('a:bc:go', async (ctx) => {
+  const r = await startBroadcast(ctx.from.id);
+  if (r === 'busy') return toast(ctx, t('bc-busy'), true);
+  if (r === 'no-draft') return toast(ctx, t('bc-no-draft'), true);
+  await show(ctx, t('bc-started', { n: r }), kb([menuBack()]));
 });
 
 // Не админ нажал админскую кнопку (например, из пересланного сообщения).
