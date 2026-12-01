@@ -35,6 +35,8 @@ export interface AskOptions {
   back?: boolean;
   home?: boolean;
   acceptText?: boolean;
+  /** Сохранить переносы строк в тексте (иначе всё сводится в одну строку). */
+  multiline?: boolean;
   acceptContact?: boolean;
   acceptPhoto?: boolean;
   acceptLocation?: boolean;
@@ -249,7 +251,7 @@ export class Wizard {
         return chosen({ kind: 'location', lat: m.location.latitude, lon: m.location.longitude }, true);
       }
       if (m?.text && o.acceptText && !m.text.startsWith('/')) {
-        const value = m.text.replace(/\s+/g, ' ').trim();
+        const value = o.multiline ? keepLines(m.text) : m.text.replace(/\s+/g, ' ').trim();
         const problem = o.validate?.(value) ?? null;
         if (problem) await warn(problem, incoming);
         return chosen({ kind: 'text', text: value }, true);
@@ -257,6 +259,16 @@ export class Wizard {
       await warn(o.hint ?? t('hint-use-buttons'), m?.text ? incoming : undefined);
     }
   }
+}
+
+/** Лишние пробелы убираем, переносы строк оставляем; больше одной пустой строки подряд не бывает. */
+export function keepLines(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 export type Outcome = 'next' | 'back' | 'home' | { goto: string; returnTo?: string };
