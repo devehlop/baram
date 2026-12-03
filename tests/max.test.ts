@@ -74,15 +74,18 @@ describe('MAX: разбор ответов и кнопки', () => {
 });
 
 describe('MAX: регистрация', () => {
-  it('«Начать» → согласие → имя → телефон кнопкой → меню кнопками под сообщением', async () => {
+  it('«Начать» → рейсы → «Мои поездки» → согласие → имя → телефон кнопкой → меню кнопками под сообщением', async () => {
     app.miniappUrl = 'https://baram.example.ru/app';
     const u = mx.user(AIGUL, 'Айгуль');
     await u.start();
-    expect(u.last()).toContain('согласие на обработку персональных данных');
+    // Сначала — что это за сервис и рейсы, без регистрации.
+    expect(u.all()).toContain('попутчики Буинск ⇄ Казань');
+    expect(u.last()).toContain('Доска');
     // Mini App в MAX пока нет — про неё не говорим.
-    expect(u.last()).not.toContain('В приложении «Барам»');
+    expect(u.all()).not.toContain('В приложении «Барам»');
+    await u.press('🔁 Мои поездки');
+    expect(u.last()).toContain('согласие на обработку персональных данных');
     await u.press('Согласен');
-    await u.press('Я пассажир');
     expect(u.last()).toContain('Как вас зовут?');
     await u.text('айгуль');
     expect(u.last()).toContain('под этим сообщением');
@@ -263,7 +266,7 @@ describe('MAX: Mini App', () => {
 
     const v = mx.user('42', 'Ильдар');
     await v.start();
-    expect(v.last()).toContain('кнопка «📱 Приложение» в меню');
+    expect(v.all()).toContain('кнопка «📱 Приложение» в меню');
   });
 
   it('если MAX не принял кнопку приложения, экран приходит без неё', async () => {

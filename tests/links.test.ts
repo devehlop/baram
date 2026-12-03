@@ -15,12 +15,16 @@ beforeEach(async () => {
 });
 afterEach(() => h.close());
 
-/** Регистрация пассажира кнопками, начиная с «/start <метка>». */
+/**
+ * Регистрация пассажира кнопками, начиная с «/start <метка>». Регистрация теперь начинается по действию:
+ * по ссылке на рейс — «Еду с ним» (после регистрации сразу бронь этого рейса), иначе — «Мои поездки».
+ */
 async function registerVia(id: number, payload: string, name = 'Айгуль') {
   const u = h.user(id, name);
   await u.text(`/start ${payload}`);
+  if (/^[tc]_/.test(payload)) await u.press('Еду с ним');
+  else await u.text('🔁 Мои поездки');
   await u.press('Согласен');
-  await u.press('Я пассажир');
   await u.text(name);
   await u.contact(`+79170000${id}`);
   return u;
@@ -89,15 +93,22 @@ describe('«Поделиться рейсом» и бронь по ссылке'
     expect(shareBtns.map((b) => b.text)).toEqual(['📣 В чат — с телефоном', '📣 В чат — без телефона']);
     expect(shareBtns[0]!.url).toContain('https://t.me/share/url?url=' + encodeURIComponent(link));
 
-    // Пассажир впервые открывает ссылку: регистрация → сразу карточка этого рейса.
-    const p = await registerVia(101, `t_${trip.id}`);
-    expect((await getUserByTg(101))!.source).toBe(`drv_${await dbId(201)}`);
+    // Пассажир впервые открывает ссылку: сразу карточка этого рейса, без регистрации.
+    const p = h.user(101, 'Айгуль');
+    await p.text(`/start t_${trip.id}`);
     expect(p.last()).toContain('Рейс по ссылке');
     expect(p.last()).toContain('17:30');
     expect(p.buttons()).toContain('🚗 Еду с ним');
+    expect(await getUserByTg(101)).toBeUndefined();
 
-    // «Еду с ним»: без шагов «Куда» и «Когда» и без поиска — сразу «откуда».
+    // «Еду с ним» → согласие, имя, телефон → без шагов «Куда» и «Когда» и без поиска — сразу «откуда».
     await p.press('Еду с ним');
+    expect(p.last()).toContain('Чтобы забронировать место');
+    await p.press('Согласен');
+    await p.text('Айгуль');
+    await p.contact('+79170000101');
+    expect((await getUserByTg(101))!.source).toBe(`drv_${await dbId(201)}`);
+    expect(p.fresh()).toContain('Продолжаем бронь');
     expect(p.last()).toContain('Откуда вас забрать?');
     expect(p.buttons()).toContain('Буинск');
     expect(p.buttons()).not.toContain('Казань'); // рейс идёт из Буинска
@@ -167,7 +178,6 @@ describe('канал и админ', () => {
     await registerVia(101, 's_aigul', 'Айгуль');
     await registerVia(102, 's_aigul', 'Ляйсан');
     const p = await registerVia(103, `t_${trip.id}`, 'Динар');
-    await p.press('Еду с ним');
     await p.press('Буинск');
     await p.text('ул. Мира, 3');
     await p.press('Казань');

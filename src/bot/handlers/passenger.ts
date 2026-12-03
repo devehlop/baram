@@ -257,9 +257,12 @@ export async function help(ctx: MyContext): Promise<void> {
     ]
       .filter(Boolean)
       .join('\n\n'),
-    kb([
-      [{ text: t('btn-complain'), data: 'p:cmp:0' }],
-      [{ text: t('btn-saved'), data: 'p:saved' }],
-    ]),
+    // Жалоба и сохранённые адреса — только после регистрации.
+    ctx.user
+      ? kb([
+          [{ text: t('btn-complain'), data: 'p:cmp:0' }],
+          [{ text: t('btn-saved'), data: 'p:saved' }],
+        ])
+      : undefined,
   );
 }

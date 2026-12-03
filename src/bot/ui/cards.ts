@@ -59,6 +59,11 @@ export interface TripCardOptions {
   village?: boolean;
   /** Карточка для самого водителя: без блока «водитель». */
   own?: boolean;
+  /**
+   * Человек ещё не регистрировался: не больше, чем в посте канала. Без багажника и заметки водителя
+   * про деревни (это свободный текст) — их видно после регистрации, при брони.
+   */
+  guest?: boolean;
 }
 
 export function tripCard(trip: TripView, o: TripCardOptions = {}): string {
@@ -70,10 +75,10 @@ export function tripCard(trip: TripView, o: TripCardOptions = {}): string {
     !o.own && `🚘 ${carLine(d)}${o.full ? ` · <b>${esc(d.plate)}</b>` : ''}`,
     !o.own && o.full && `📞 ${fmtPhone(d.phone)}`,
     `💺 ${t('trip-seats', { free: trip.seatsFree, total: trip.seatsTotal })}`,
-    `🧳 ${t(`trunk-${trip.trunk}`)}`,
+    !o.guest && `🧳 ${t(`trunk-${trip.trunk}`)}`,
     `📍 ${pickupLine(trip)}`,
     trip.villages
-      ? `🏡 ${t('trip-villages-yes')}${trip.villagesNote ? `: ${esc(trip.villagesNote)}` : ''}`
+      ? `🏡 ${t('trip-villages-yes')}${trip.villagesNote && !o.guest ? `: ${esc(trip.villagesNote)}` : ''}`
       : o.village
         ? `⚠️ ${t('trip-villages-no')}`
         : null,

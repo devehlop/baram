@@ -80,7 +80,7 @@ describe('статистика в админке', () => {
     await ride(101);
 
     const f = await funnel();
-    expect(f).toEqual({ started: 5, regStarted: 5, registered: 3, booked: 1, rode: 1, drivers: 1 });
+    expect(f).toEqual({ started: 5, regStarted: 3, registered: 3, booked: 1, rode: 1, drivers: 1 });
     const a = await activity();
     expect(a).toMatchObject({ usersTotal: 3, driversApproved: 1, tripsCompleted: 1, bookingsCompleted: 1, seatsCompleted: 2 });
 
@@ -90,7 +90,7 @@ describe('статистика в админке', () => {
     const text = admin.last();
     expect(text).toContain('Статистика за 7 дней');
     expect(text).toContain('Нажали «Старт»: 5'); // админ, написавший /admin, не считается
-    expect(text).toContain('начали регистрацию: 5 · 100%'); // пока регистрация открывается сразу по «Старт»
+    expect(text).toContain('начали регистрацию: 3 · 60%'); // 103 и 104 только посмотрели рейсы
     expect(text).toContain('Зарегистрировались: 3 · 60%');
     expect(text).toContain('Забронировали поездку: 1 · 20%');
     expect(text).toContain('Доехали: 1 · 20%');
@@ -106,17 +106,21 @@ describe('статистика в админке', () => {
     expect(admin.last()).toContain('Нажали «Старт»: 5');
   });
 
-  it('«начали регистрацию» — кто дошёл до согласия, даже если не закончил', async () => {
-    await h.user(103).text('/start');
+  it('«начали регистрацию» — кто нажал действие, для которого нужна регистрация, даже если не закончил', async () => {
+    await h.user(103).text('/start'); // только посмотрел рейсы
     await h.user(104).text('/start');
-    await h.user(104).press('Согласен');
+    await h.user(104).text('📦 Посылка'); // дошёл до согласия и ушёл
+    await h.user(105).text('/start');
+    await h.user(105).text('🔁 Мои поездки');
+    await h.user(105).press('Согласен');
     const f = await funnel();
-    expect(f.regStarted).toBe(2);
-    expect((await visitor(103))!.regStartedAt).toEqual(new Date(NOW));
+    expect(f).toMatchObject({ started: 3, regStarted: 2, registered: 0 });
+    expect((await visitor(103))!.regStartedAt).toBeNull();
+    expect((await visitor(104))!.regStartedAt).toEqual(new Date(NOW));
     // Повторное нажатие дату не сдвигает.
     setClock('2026-11-11T06:00:00Z');
-    await h.user(103).text('/start');
-    expect((await visitor(103))!.regStartedAt).toEqual(new Date(NOW));
+    await h.user(104).text('📦 Посылка');
+    expect((await visitor(104))!.regStartedAt).toEqual(new Date(NOW));
   });
 
   it('бронь, которую отклонил водитель, не делает человека «забронировавшим»', async () => {
@@ -152,9 +156,10 @@ describe('статистика в админке', () => {
   it('«Старт» и регистрация одного человека считаются по одной метке', async () => {
     const u = h.user(101);
     await u.text('/start'); // пришёл без метки и ушёл
-    await u.text('/start s_aigul'); // вернулся по ссылке друга и зарегистрировался
+    await u.text('/start s_aigul'); // вернулся по ссылке друга
+    await u.text('📋 Доска'); // посмотрел рейсы и только потом зарегистрировался
+    await u.text('🔁 Мои поездки');
     await u.press('Согласен');
-    await u.press('Я пассажир');
     await u.text('Айгуль');
     await u.contact('+79170000002');
     const admin = h.user(ADMIN_ID);
