@@ -252,6 +252,8 @@ export async function help(ctx: MyContext): Promise<void> {
     ctx,
     [
       t('help-text', { hours: s.late_cancel_hours }),
+      // Кнопка «Пожаловаться» — только у зарегистрированных.
+      ctx.user ? t('help-complain') : '',
       appOn(ctx.chat!.id) ? t(appKey(ctx.chat!.id, 'help-app')) : '',
       phone ? t('help-dispatcher', { phone: esc(phone) }) : '',
     ]
