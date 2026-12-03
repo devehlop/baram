@@ -2,29 +2,9 @@ import { api } from '../api';
 import { Button, ErrorNote, Icon, Loading, MenuTile, PageHeader, Screen } from '../components';
 import { dateTime, dayLong, minutesLabel, phone, STATUS, time } from '../format';
 import { errorText, useLoad, useNav } from '../nav';
-import { ChuvashBand, Logo, Rosette, TulipBand } from '../Ornaments';
+import { ChuvashBand, Rosette, TulipBand } from '../Ornaments';
 import { closeToBot } from '../tg';
 import type { Booking, FormData, RideRequest, TimeKind, Trip } from '../types';
-
-/** Первый запуск: человек ещё не зарегистрирован. Имя и телефон принимает бот — номер там не подделать. */
-export function Onboarding() {
-  return (
-    <div className="screen">
-      <div className="welcome">
-        <Logo size={52} wordColor="#FFFFFF" />
-        <div className="welcome__hi">Сәлам · Салам</div>
-        <div className="welcome__band"><TulipBand height={72} /></div>
-      </div>
-      <ChuvashBand height={24} />
-      <div className="screen__body">
-        <h1 className="title">Поездки с попутчиками</h1>
-        <p>Чтобы начать, зарегистрируйтесь в чате с ботом: имя и номер телефона. Это одна минута.</p>
-        <div className="spacer" />
-        <Button onClick={closeToBot}>Перейти в чат с ботом</Button>
-      </div>
-    </div>
-  );
-}
 
 const TIME_LABEL: Record<TimeKind, string> = { morning: 'утром', day: 'днём', evening: 'вечером', exact: '' };
 

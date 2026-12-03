@@ -62,10 +62,11 @@ export interface Trip {
   pickupMode: PickupMode;
   pickupPoints: string[];
   villages: boolean;
-  villagesNote: string | null;
+  villagesNote?: string | null;
   seatsTotal: number;
   seatsFree: number;
-  trunk: Trunk;
+  /** Нет у гостя (ещё не регистрировался): багажник видно после регистрации. */
+  trunk?: Trunk;
   price: number;
   status: 'published' | 'departed' | 'completed' | 'cancelled';
   driver: {
@@ -195,4 +196,6 @@ export interface BoardData {
   day: string;
   trips: Trip[];
   requests: PublicRequest[];
+  /** Человек ещё не регистрировался: только рейсы, без заявок. */
+  guest?: boolean;
 }

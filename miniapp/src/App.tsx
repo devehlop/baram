@@ -4,7 +4,7 @@ import { Button, ErrorNote, Loading } from './components';
 import { errorText, NavContext, type Nav, type Route } from './nav';
 import { Booking } from './screens/Booking';
 import { DriverHomeScreen, DriverTripScreen, DriverTripsScreen, PostTripScreen } from './screens/Driver';
-import { Help, Home, MyTrips, Onboarding } from './screens/Passenger';
+import { Help, Home, MyTrips } from './screens/Passenger';
 import { Board } from './screens/Board';
 import { SearchFlow } from './screens/SearchFlow';
 import { backButton, setBotUsername, startScreen } from './tg';
@@ -76,7 +76,14 @@ export function App() {
     );
   }
   if (!me || !nav) return <Loading />;
-  if (!me.registered) return <Onboarding />;
+  // Ещё не зарегистрирован — сразу рейсы. Бронь и заявка ведут в чат с ботом: там имя и телефон кнопкой.
+  if (!me.registered) {
+    return (
+      <NavContext.Provider value={nav}>
+        <Board guest initialRoute={stack[1]?.name === 'board' ? stack[1].route : undefined} initialDay={stack[1]?.name === 'board' ? stack[1].day : undefined} />
+      </NavContext.Provider>
+    );
+  }
 
   const top = stack[stack.length - 1]!;
   const route: Route = top.name === 'home' ? home : top;

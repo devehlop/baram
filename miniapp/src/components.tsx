@@ -107,10 +107,10 @@ export function StepHeader(props: { step: number; total: number; onBack: () => v
   );
 }
 
-export function PageHeader(props: { title: string; sub?: string; onBack: () => void; big?: boolean }) {
+export function PageHeader(props: { title: string; sub?: string; onBack?: () => void; big?: boolean }) {
   return (
     <div className="page-head">
-      <BackButton onClick={props.onBack} />
+      {props.onBack && <BackButton onClick={props.onBack} />}
       <div>
         <div className={props.big ? 'title' : 'page-head__title'}>{props.title}</div>
         {props.sub && <div className="page-head__sub">{props.sub}</div>}
@@ -290,7 +290,7 @@ export function TripCard(props: { trip: Trip; first: boolean; village: boolean; 
         </div>
         <CarPhotos tripId={trip.id} count={d.photoCount ?? 0} label={car(d)} />
         <div className="trip__meta">
-          <div>{[seats(trip.seatsFree), TRUNK[trip.trunk], d.childSeat ? 'детское кресло' : null].filter(Boolean).join(' · ')}</div>
+          <div>{[seats(trip.seatsFree), trip.trunk && TRUNK[trip.trunk], d.childSeat ? 'детское кресло' : null].filter(Boolean).join(' · ')}</div>
           {trip.pickupMode !== 'door' && trip.pickupPoints.length > 0 && <div>Сбор: {trip.pickupPoints.join(', ')}</div>}
         </div>
         {(trip.villages || (!trip.villages && props.village) || (!d.childSeat && props.needChildSeat)) && (

@@ -49,11 +49,41 @@ describe('подпись Telegram', () => {
     expect(verifyInitData('', TOKEN)).toBeNull();
   });
 
-  it('без подписи API закрыт; незарегистрированному доступно только /api/me', async () => {
+  it('без подписи API закрыт; незарегистрированному — только /api/me и доска с рейсами', async () => {
     expect((await call(null, 'GET', '/api/me')).status).toBe(401);
+    expect((await call(null, 'GET', '/api/board')).status).toBe(401);
     const me = await call(777, 'GET', '/api/me');
     expect(me.json).toMatchObject({ registered: false });
     expect((await call(777, 'GET', '/api/form')).status).toBe(403);
+    expect((await call(777, 'POST', '/api/bookings', { tripId: 1, ...ride })).json).toMatchObject({ error: 'not_registered' });
+    expect((await call(777, 'GET', '/api/bookings')).status).toBe(403);
+  });
+
+  it('гость видит доску: рейсы без телефона и госномера, заявок нет', async () => {
+    await approvedDriver(h, 201, 'Ильдар', '+79170000001');
+    const trip = await postTrip(201, { time: '10:00' });
+    await passenger(h, 101, 'Айгуль', '+79170000002');
+    await call(101, 'POST', '/api/requests', { directionId: 1, fromSide: 'a', day: '2026-11-10', timeKind: 'evening', ...ride });
+    expect((await call(101, 'GET', '/api/board')).json.requests).toHaveLength(1);
+
+    const res = await call(777, 'GET', '/api/board');
+    expect(res.status).toBe(200);
+    expect(res.json).toMatchObject({ guest: true, requests: [] });
+    expect(res.json.trips).toHaveLength(1);
+    expect(res.json.trips[0]).toMatchObject({ id: trip.id, driver: { name: 'Ильдар' } });
+    const raw = JSON.stringify(res.json);
+    expect(raw).not.toContain('А123ВС116');
+    expect(raw).not.toContain('+79170000001');
+    expect(raw).not.toContain('Айгуль');
+    // Багажник и заметка водителя про деревни — после регистрации.
+    expect(res.json.trips[0].trunk).toBeUndefined();
+    expect(res.json.trips[0].villagesNote).toBeUndefined();
+    expect((await call(101, 'GET', '/api/board')).json.trips[0].trunk).toBe('free');
+    // Фото машины и водителя — после регистрации: на фото бывает виден госномер.
+    expect(res.json.trips[0].driver.photoCount).toBe(0);
+    expect((await call(777, 'GET', `/api/trips/${trip.id}/photos/0`)).status).toBe(403);
+    expect((await call(777, 'GET', `/api/trips/${trip.id}/avatar`)).status).toBe(403);
+    expect((await call(101, 'GET', '/api/board')).json.trips[0].driver.photoCount).toBe(2);
   });
 });
 
