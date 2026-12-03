@@ -83,6 +83,8 @@ async function statsScreen(ctx: MyContext, p: StatsPeriod): Promise<void> {
     `<b>${t('adm-stats-title', { period: periodLabel(p) })}</b>`,
     t('adm-stats-funnel', {
       started: f.started,
+      regStarted: f.regStarted,
+      regStartedPct: pct(f.regStarted, f.started),
       registered: f.registered,
       registeredPct: pct(f.registered, f.started),
       booked: f.booked,

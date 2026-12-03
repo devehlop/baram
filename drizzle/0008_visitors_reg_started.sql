@@ -1,0 +1,1 @@
+ALTER TABLE "visitors" ADD COLUMN "reg_started_at" timestamp with time zone;

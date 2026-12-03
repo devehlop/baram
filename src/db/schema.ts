@@ -81,10 +81,15 @@ export const visitors = pgTable(
   'visitors',
   {
     telegramId: bigint('telegram_id', { mode: 'number' }).primaryKey(),
-    /** Метка из ссылки при самом первом касании, в том же виде, что users.source. Не перезаписывается. */
+    /**
+     * Метка из ссылки, в том же виде, что users.source: с первого касания, а если тогда метки не было —
+     * с первой ссылки с меткой. Дальше не перезаписывается. При регистрации переходит в users.source.
+     */
     source: text('source'),
     firstSeenAt: ts('first_seen_at').notNull().defaultNow(),
     lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
+    /** Когда впервые нажал то, для чего нужна регистрация: «Забронировать», заявку, посылку, «Я водитель». */
+    regStartedAt: ts('reg_started_at'),
   },
   (t) => [index('visitors_first_seen').on(t.firstSeenAt), index('visitors_last_seen').on(t.lastSeenAt)],
 );

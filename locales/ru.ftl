@@ -459,6 +459,7 @@ adm-stats-all = Всё время
 adm-stats-funnel =
     <b>Новые люди</b>
     👋 Нажали «Старт»: { $started }
+    ✋ Нажали «Забронировать» и начали регистрацию: { $regStarted }{ $regStartedPct }
     📝 Зарегистрировались: { $registered }{ $registeredPct }
     🎫 Забронировали поездку: { $booked }{ $bookedPct }
     ✅ Доехали: { $rode }{ $rodePct }

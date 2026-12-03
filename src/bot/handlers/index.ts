@@ -4,6 +4,8 @@ import { onMax } from '../platform.js';
 import type { MyContext } from '../context.js';
 import { listRoutes } from '../../services/board.js';
 import { parseStartLink, startPayloadOf } from '../../services/links.js';
+import { noteRegStart } from '../../services/stats.js';
+import { log } from '../../logger.js';
 import { enter } from '../enter.js';
 import { sendTripLanding } from '../landing.js';
 import { answerCb, send } from '../tg.js';
@@ -34,6 +36,8 @@ handlers.use(async (ctx, next) => {
   if (ctx.isAdmin && ctx.callbackQuery?.data?.startsWith('a:')) return next();
   if (ctx.callbackQuery) await answerCb(ctx.callbackQuery.id);
   // Метка из ссылки «?start=…» едет через всю регистрацию: источник и рейс, ради которого человек пришёл.
+  // Для воронки в админке: человек дошёл до согласия. Сбой учёта не мешает регистрации.
+  if (ctx.from && !ctx.isAdmin) await noteRegStart(ctx.from.id).catch((err) => log.warn({ err }, 'Не удалось отметить начало регистрации'));
   await enter(ctx, 'registration', startPayloadOf(ctx.message?.text));
 });
 
