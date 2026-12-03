@@ -5,6 +5,7 @@ import { tripShareLink } from '../src/services/links.js';
 import { dbId, approvedDriver, passenger, postTrip, setup, type Harness } from './helpers.js';
 import { getTrip, listDriverTrips } from '../src/services/trips.js';
 import { listTripBookings } from '../src/services/bookings.js';
+import { getUserByTg } from '../src/services/users.js';
 
 // Вторник, 10 ноября 2026, 09:00 по Москве.
 const NOW = '2026-11-10T06:00:00Z';
@@ -136,21 +137,39 @@ describe('ссылка на рейс из чата', () => {
     expect(list[0]!.passengerName).toBe('Айгуль');
   });
 
-  it('новый человек сначала проходит регистрацию, потом видит рейс', async () => {
+  it('новый человек сразу видит рейс; регистрация — по «Еду с ним», и бронь идёт дальше', async () => {
     await approvedDriver(h, 201, 'Ильдар', '+79170000001');
     const trip = await postTrip(201);
     const p = h.user(555, 'Новичок');
 
     await p.text(`/start t_${trip.id}`);
+    expect(p.last()).toContain('Рейс по ссылке');
+    expect(p.last()).toContain('Буинск → Казань');
+    expect(p.last()).toContain('Ильдар');
+    // Телефон и госномер — только после подтверждения брони.
+    expect(p.all()).not.toContain('А123ВС116');
+    expect(p.all()).not.toContain('917 000-00-01');
+    expect(p.menu()).toContain('🚗 Найти поездку');
+    expect(await getUserByTg(555)).toBeUndefined();
+
+    await p.press('Еду с ним');
+    expect(p.last()).toContain('Чтобы забронировать место');
     await p.press('Согласен');
-    expect(p.last()).toContain('как пассажир или вы водитель');
-    await p.press('Я пассажир');
     await p.text('Рустам');
     await p.contact('+79170000099');
-    const all = p.fresh();
-    expect(all).toContain('Рустам');
-    expect(all).toContain('Буинск → Казань');
-    expect(p.buttons()).toContain('🚗 Еду с ним');
+    expect(await getUserByTg(555)).toMatchObject({ name: 'Рустам', activeRole: 'passenger' });
+    expect(p.last()).toContain('Откуда вас забрать?');
+  });
+
+  it('«Другие рейсы» у гостя открывают доску на маршрут и день рейса', async () => {
+    await approvedDriver(h, 201, 'Ильдар', '+79170000001');
+    const trip = await postTrip(201, { dayOffset: 1, time: '11:00' });
+    const p = h.user(556, 'Новичок');
+    await p.text(`/start t_${trip.id}`);
+    await p.press('Другие рейсы');
+    expect(p.last()).toContain('Доска');
+    expect(p.last()).toContain('Буинск → Казань');
+    expect(p.last()).toContain('11:00');
   });
 
   it('отменённый рейс: понятный ответ и кнопка поиска', async () => {

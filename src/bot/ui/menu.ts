@@ -39,14 +39,30 @@ export async function mainKeyboard(user: UserRow): Promise<Keyboard> {
     k.text(t('menu-board')).text(t('menu-driver-data')).row();
     k.text(t('menu-help')).text(t('menu-to-passenger'));
   } else {
-    k.text(t('menu-find')).row();
-    k.text(t('menu-send-parcel')).text(t('menu-my-trips')).row();
-    k.text(t('menu-board')).text(t('menu-help')).row();
-    k.text(t(driver ? 'menu-to-driver' : 'menu-become-driver'));
+    passengerRows(k, !!driver);
   }
   if (isAdminTg(user.telegramId)) k.row().text(t('menu-admin'));
+  return withApp(k, user.telegramId);
+}
+
+/**
+ * Меню человека, который ещё не регистрировался: то же, что у пассажира.
+ * «Найти поездку» и «Доска» работают сразу, остальное начинает регистрацию.
+ */
+export function guestKeyboard(chatId: number): Keyboard {
+  return withApp(passengerRows(new Keyboard(), false), chatId);
+}
+
+function passengerRows(k: Keyboard, driver: boolean): Keyboard {
+  k.text(t('menu-find')).row();
+  k.text(t('menu-send-parcel')).text(t('menu-my-trips')).row();
+  k.text(t('menu-board')).text(t('menu-help')).row();
+  return k.text(t(driver ? 'menu-to-driver' : 'menu-become-driver'));
+}
+
+function withApp(k: Keyboard, chatId: number): Keyboard {
   // В Telegram приложение открывается кнопкой слева от поля ввода, а в MAX такой нет — кнопка в меню.
-  if (onMax(user.telegramId) && appOn(user.telegramId)) k.row().webApp(t('menu-app'), app.miniappUrl!);
+  if (onMax(chatId) && appOn(chatId)) k.row().webApp(t('menu-app'), app.miniappUrl!);
   return k.resized().persistent();
 }
 

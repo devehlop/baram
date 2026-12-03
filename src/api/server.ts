@@ -62,6 +62,21 @@ function publicTrip(t: TripView) {
   return { ...t, driver: { ...driver, photoCount: photos.length } };
 }
 
+/**
+ * Что открыто без регистрации: кто я и доска — только чтение. Гость видит не больше, чем пост канала:
+ * время, направление, имя водителя, машину, места, цену, «Проверен». Фото машины (на нём бывает виден
+ * госномер) и фото профиля водителя, бронь, заявка и всё остальное — после регистрации в чате с ботом.
+ */
+function openToGuests(method: string, path: string): boolean {
+  return path === '/api/me' || (method === 'GET' && path === '/api/board');
+}
+
+/** Рейс для гостя: как publicTrip, но без фото машины, багажника и заметки водителя про деревни. */
+function guestTrip(t: TripView) {
+  const { trunk: _t, villagesNote: _v, ...p } = publicTrip(t);
+  return { ...p, driver: { ...p.driver, photoCount: 0 } };
+}
+
 /** Рейс для пассажира с бронью: после «Принять» открываются номер машины, телефон и реквизиты. */
 function tripForBooking(t: TripView, b: BookingView) {
   const accepted = ['accepted', 'confirmed', 'picked_up', 'completed'].includes(b.status);
@@ -184,7 +199,7 @@ export function createApi(opts: ApiOptions): Hono<Env> {
     c.set('platform', platform);
     const user = await getUserByTg(tgId);
     if (user?.restriction === 'blocked') return c.json({ error: 'blocked' }, 403);
-    if (!user && c.req.path !== '/api/me') return c.json({ error: 'not_registered' }, 403);
+    if (!user && !openToGuests(c.req.method, c.req.path)) return c.json({ error: 'not_registered' }, 403);
     if (user) c.set('user', user);
     await next();
   });
@@ -250,8 +265,10 @@ export function createApi(opts: ApiOptions): Hono<Env> {
     const day = days.find((d) => d.day === wanted)?.day ?? days[0]!.day;
     if (!route) return c.json({ routes, days, route, day, trips: [], requests: [] });
     const q = { directionId: route.directionId, fromSide: route.fromSide, day };
-    const [trips, requests] = await Promise.all([openTrips(q), openRequests(q)]);
-    return c.json({ routes, days, route, day, trips: trips.map(publicTrip), requests });
+    // Гость видит только рейсы — как в посте канала. Заявки пассажиров — после регистрации.
+    const guest = !c.get('user');
+    const [trips, requests] = await Promise.all([openTrips(q), guest ? [] : openRequests(q)]);
+    return c.json({ routes, days, route, day, trips: trips.map(guest ? guestTrip : publicTrip), requests, guest });
   });
 
   // ——— Картинки: фото машины и фото профиля Telegram. Mini App грузит их с той же подписью initData. ———

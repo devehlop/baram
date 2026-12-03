@@ -15,10 +15,14 @@ const place = (city: string, village: boolean) => (village ? `${city} (дере�
 /**
  * Доска: все открытые рейсы водителей и заявки пассажиров на выбранный день и направление.
  * Заявки — без имени, телефона и адреса: их видит только водитель, который взял заявку.
+ *
+ * guest — человек ещё не регистрировался: доска — его первый экран, только рейсы (как в посте канала).
+ * «Забронировать» и «Оставить заявку» открывают чат с ботом: там регистрация и сразу бронь этого рейса.
  */
-export function Board(props: { initialRoute?: string; initialDay?: string; initialTab?: Tab }) {
+export function Board(props: { initialRoute?: string; initialDay?: string; initialTab?: Tab; guest?: boolean }) {
   const nav = useNav();
-  const [tab, setTab] = useState<Tab>(props.initialTab ?? 'trips');
+  const guest = !!props.guest;
+  const [tab, setTab] = useState<Tab>(guest ? 'trips' : (props.initialTab ?? 'trips'));
   const [route, setRoute] = useState(props.initialRoute ?? '');
   const [day, setDay] = useState(props.initialDay ?? '');
   const query = new URLSearchParams({ ...(route && { route }), ...(day && { day }) }).toString();
@@ -37,28 +41,35 @@ export function Board(props: { initialRoute?: string; initialDay?: string; initi
     haptic();
     fn();
   };
-  const book = (trip: Trip) => nav.go({ name: 'search', trip });
+  const routeIndex = data ? Math.max(0, data.routes.findIndex((x) => routeKey(x) === current)) : 0;
+  const book = (trip: Trip) => (guest ? openBot(me.botUsername, `bt_${trip.id}`) : nav.go({ name: 'search', trip }));
   // Заявка сразу на это направление и день: остаётся спросить время и адреса.
   const requestHere = () => {
     if (!data?.route) return;
+    if (guest) return openBot(me.botUsername, `b_req_${routeIndex}_${data.day}`);
     nav.go({ name: 'search', request: { directionId: data.route.directionId, fromSide: data.route.fromSide, day: data.day, dayLabel } });
   };
 
   return (
     <Screen>
-      <PageHeader title="Доска" sub={data?.route ? `${data.route.label} · ${dayLabel}` : undefined} onBack={nav.back} big />
+      <PageHeader title={guest ? 'Рейсы' : 'Доска'} sub={data?.route ? `${data.route.label} · ${dayLabel}` : undefined} onBack={guest ? undefined : nav.back} big />
+      {guest && (
+        <div className="notice notice--gold">
+          <b>«Барам» — попутчики Буинск ⇄ Казань.</b> Рейсы видны без регистрации. Чтобы забронировать место, бот в чате спросит имя и телефон — это одна минута.
+        </div>
+      )}
       {error && <ErrorNote>{errorText(error)}</ErrorNote>}
 
       {data && (
         <>
-          <div className="segmented" role="tablist">
+          {!guest && <div className="segmented" role="tablist">
             <button type="button" role="tab" aria-selected={tab === 'trips'} className="segmented__item" onClick={() => pick(() => setTab('trips'))}>
               Рейсы <span className="segmented__count">{data.trips.length}</span>
             </button>
             <button type="button" role="tab" aria-selected={tab === 'requests'} className="segmented__item" onClick={() => pick(() => setTab('requests'))}>
               Ищут попутку <span className="segmented__count">{data.requests.length}</span>
             </button>
-          </div>
+          </div>}
 
           {data.routes.length > 1 && (
             <div className="scroller" aria-label="Направление">
@@ -81,7 +92,7 @@ export function Board(props: { initialRoute?: string; initialDay?: string; initi
           {tab === 'trips' && (
             <>
               {data.trips.map((t, i) =>
-                t.driverId === me.user!.id ? (
+                t.driverId === me.user?.id ? (
                   <button key={t.id} type="button" className="card card--row" onClick={() => nav.go({ name: 'driverTrip', id: t.id })}>
                     <span style={{ flex: 1 }}>
                       <span style={{ display: 'block', fontSize: 17, fontWeight: 700 }}>Ваш рейс · {t.route}</span>
@@ -128,7 +139,7 @@ export function Board(props: { initialRoute?: string; initialDay?: string; initi
                     {r.childSeat !== 'none' && <Chip kind="gold">{r.childSeat === 'driver' ? 'нужно детское кресло' : 'ребёнок, кресло своё'}</Chip>}
                   </div>
                   {isDriver && (
-                    <Button size="card" variant="outline-green" onClick={() => openBot(me.botUsername, `b_r_${Math.max(0, data.routes.findIndex((x) => routeKey(x) === current))}_${data.day}`)}>
+                    <Button size="card" variant="outline-green" onClick={() => openBot(me.botUsername, `b_r_${routeIndex}_${data.day}`)}>
                       Взять — в чате с ботом
                     </Button>
                   )}

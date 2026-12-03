@@ -8,22 +8,38 @@ import { sourceOf, startPayloadOf } from './links.js';
 /**
  * Отметить, что человек пишет боту. Первая отметка — это и есть «нажал Старт»:
  * она пишется до регистрации, поэтому видны и те, кто ушёл, не заполнив анкету.
+ * Метка источника — с первого касания. Пришёл без метки, а потом по ссылке с меткой — запоминаем её:
+ * регистрация бывает через несколько сообщений, и метка должна до неё дожить.
  */
 export async function noteVisit(telegramId: number, text?: string): Promise<void> {
   const at = now();
-  // Обычно человек уже известен: хватает одного запроса, метку источника не ищем.
+  const payload = startPayloadOf(text);
+  const source = payload ? await sourceOf(payload) : null;
+  // Обычно человек уже известен: хватает одного запроса.
   const seen = await app.db
     .update(visitors)
-    .set({ lastSeenAt: at })
+    .set(source ? { lastSeenAt: at, source: sql`coalesce(${visitors.source}, ${source})` } : { lastSeenAt: at })
     .where(eq(visitors.telegramId, telegramId))
     .returning({ telegramId: visitors.telegramId });
   if (seen.length) return;
-  const payload = startPayloadOf(text);
-  const source = payload ? await sourceOf(payload) : null;
   await app.db
     .insert(visitors)
     .values({ telegramId, source, firstSeenAt: at, lastSeenAt: at })
     .onConflictDoUpdate({ target: visitors.telegramId, set: { lastSeenAt: at } });
+}
+
+/** Метка источника человека, ещё не прошедшего регистрацию: её запишем в users.source. */
+export async function visitorSource(telegramId: number): Promise<string | null> {
+  const [row] = await app.db.select({ source: visitors.source }).from(visitors).where(eq(visitors.telegramId, telegramId));
+  return row?.source ?? null;
+}
+
+/** Человек впервые нажал то, для чего нужна регистрация. Повторные нажатия дату не меняют. */
+export async function noteRegStart(telegramId: number): Promise<void> {
+  await app.db
+    .update(visitors)
+    .set({ regStartedAt: sql`coalesce(${visitors.regStartedAt}, ${now().toISOString()}::timestamptz)` })
+    .where(eq(visitors.telegramId, telegramId));
 }
 
 /**
@@ -47,6 +63,11 @@ export async function startsBySource(since?: Date): Promise<Map<string | null, n
 export interface Funnel {
   /** Нажали «Старт» (первое сообщение боту). */
   started: number;
+  /**
+   * Из них нажали то, для чего нужна регистрация («Забронировать», заявка, посылка, «Я водитель»),
+   * то есть дошли до согласия. Зарегистрированные сюда входят всегда — и те, кто успел до этого учёта.
+   */
+  regStarted: number;
   /** Из них прошли регистрацию. */
   registered: number;
   /** Из них оформили хотя бы одну бронь, которую не отклонили водитель или админ. */
@@ -99,6 +120,7 @@ export async function funnel(since?: Date): Promise<Funnel> {
   const [row] = await app.db
     .select({
       started: sql<number>`count(*)::int`,
+      regStarted: sql<number>`count(*) filter (where ${visitors.regStartedAt} is not null or ${users.id} is not null)::int`,
       registered: sql<number>`count(${users.id})::int`,
       booked: sql<number>`count(${users.id}) filter (where ${hasBooking(sql`${bookings.status} <> 'declined'`)})::int`,
       rode: sql<number>`count(${users.id}) filter (where ${hasBooking(sql`${bookings.status} = 'completed'`)})::int`,
@@ -108,7 +130,7 @@ export async function funnel(since?: Date): Promise<Funnel> {
     .leftJoin(users, eq(users.telegramId, visitors.telegramId))
     .leftJoin(drivers, eq(drivers.userId, users.id))
     .where(and(since ? gte(visitors.firstSeenAt, since) : undefined, notAdmin(visitors.telegramId)));
-  return row ?? { started: 0, registered: 0, booked: 0, rode: 0, drivers: 0 };
+  return row ?? { started: 0, regStarted: 0, registered: 0, booked: 0, rode: 0, drivers: 0 };
 }
 
 export async function activity(since?: Date): Promise<Activity> {

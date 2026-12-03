@@ -11,13 +11,14 @@ beforeEach(async () => {
 afterEach(() => h.close());
 
 describe('регистрация', () => {
-  it('пассажир: роль → имя → телефон кнопкой → главное меню', async () => {
+  it('пассажир: регистрация по «Мои поездки» — согласие → имя → телефон кнопкой → меню, роль не спрашиваем', async () => {
     const u = h.user(101);
     await u.text('/start');
+    expect(await getUserByTg(101)).toBeUndefined(); // «Старт» больше не начинает регистрацию
+    await u.text('🔁 Мои поездки');
+    expect(u.last()).toContain('Здесь будут ваши брони и заявки');
     expect(u.last()).toContain('согласие на обработку персональных данных');
     await u.press('Согласен');
-    expect(u.last()).toContain('Вы едете как пассажир или вы водитель?');
-    await u.press('Я пассажир');
     expect(u.last()).toContain('Как вас зовут?');
     await u.text('айгуль');
     expect(u.last()).toContain('Айгуль');
@@ -35,24 +36,26 @@ describe('регистрация', () => {
     await u.contact('89171234567');
     const user = await getUserByTg(101);
     expect(user).toMatchObject({ name: 'Айгуль', phone: '+79171234567', activeRole: 'passenger' });
+    expect(u.last()).toContain('Вот что где');
     expect(u.menu()).toEqual(['🚗 Найти поездку', '📦 Посылка', '🔁 Мои поездки', '📋 Доска', '☎️ Помощь', '🚘 Я водитель']);
   });
 
   it('первое сообщение объясняет сервис, а про приложение говорит, только когда оно включено', async () => {
     const u = h.user(102);
     await u.text('/start');
-    expect(u.last()).toContain('попутчики Буинск ⇄ Казань');
-    expect(u.last()).toContain('регистрация здесь, в чате');
-    expect(u.last()).not.toContain('В приложении «Барам»');
+    const hello = u.all();
+    expect(hello).toContain('попутчики Буинск ⇄ Казань');
+    expect(hello).toContain('Регистрироваться не нужно, пока не решите ехать');
+    expect(hello).not.toContain('В приложении «Барам»');
 
     app.miniappUrl = 'https://baram.example.ru/app';
     try {
       const v = h.user(103);
       await v.text('/start');
-      expect(v.last()).toContain('Прямо в этом чате');
-      expect(v.last()).toContain('В приложении «Барам»');
+      expect(v.all()).toContain('Прямо в этом чате');
+      expect(v.all()).toContain('В приложении «Барам»');
+      await v.text('🔁 Мои поездки');
       await v.press('Согласен');
-      await v.press('Я пассажир');
       await v.text('Айгуль');
       await v.contact('89171234568');
       expect(v.last()).toContain('Вот что где');
@@ -67,20 +70,22 @@ describe('регистрация', () => {
   it('без согласия дальше не пускает; политика доступна командой /privacy', async () => {
     const u = h.user(104);
     await u.text('/start');
+    await u.text('📦 Посылка');
+    expect(u.last()).toContain('Чтобы отправить посылку');
     await u.text('/privacy');
     expect(u.last()).toContain('Политика обработки персональных данных');
     expect(await getUserByTg(104)).toBeUndefined();
-    await u.text('/start');
+    await u.text('📦 Посылка');
     await u.press('Согласен');
-    expect(u.last()).toContain('Вы едете как пассажир или вы водитель?');
+    expect(u.last()).toContain('Как вас зовут?');
   });
 
   it('водитель: после регистрации короткая анкета — ФИО, машина, цвет, номер, фото — и она уходит админу', async () => {
     const d = h.user(202);
     const admin = h.user(ADMIN_ID);
     await d.text('/start');
+    await d.text('🚘 Я водитель');
     await d.press('Согласен');
-    await d.press('Я водитель');
     await d.text('Ильдар');
     await d.contact('+79170001122');
     expect(d.all()).toContain('короткая анкета водителя');
@@ -128,8 +133,8 @@ describe('регистрация', () => {
   it('«Назад» возвращает на предыдущий вопрос анкеты', async () => {
     const d = h.user(203);
     await d.text('/start');
+    await d.text('🚘 Я водитель');
     await d.press('Согласен');
-    await d.press('Я водитель');
     await d.text('Рамиль');
     await d.contact('+79170001133');
     await d.text('Сафин Рамиль');
@@ -145,8 +150,8 @@ describe('регистрация', () => {
     const d = h.user(204);
     const admin = h.user(ADMIN_ID);
     await d.text('/start');
+    await d.text('🚘 Я водитель');
     await d.press('Согласен');
-    await d.press('Я водитель');
     await d.text('Ильдар');
     await d.contact('+79170001155');
     await d.text('Галиев Ильдар Ринатович');

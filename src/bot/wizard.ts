@@ -189,7 +189,11 @@ export class Wizard {
       const markup = new Keyboard().requestContact(o.shareContactButton).resized().oneTime();
       msgId = await this.ext(async () => {
         await dropScreen(this.chatId, this.panel ?? undefined);
-        if (this.panel) await deleteMessage(this.chatId, this.panel);
+        if (this.panel) {
+          await deleteMessage(this.chatId, this.panel);
+          // Окна больше нет — следующий сценарий (например, бронь после регистрации) не должен его искать.
+          if (screenOf(this.chatId) === this.panel) setScreen(this.chatId, null);
+        }
         return send(this.chatId, text, markup);
       });
       this.panel = null;

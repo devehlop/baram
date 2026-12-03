@@ -18,6 +18,9 @@ import { show } from './shared.js';
  * Вкладки, направление и день переключаются кнопками в том же сообщении. У заявок — только имя, без телефона и адреса.
  *
  * Кнопки: b:<вкладка t|r>:<номер маршрута>:<день YYYY-MM-DD>[:<страница>].
+ *
+ * Доску видят и те, кто ещё не регистрировался (гости): только рейсы — то же, что в посте канала.
+ * Заявок пассажиров гость не видит. «Забронировать» и «Оставить заявку» начинают регистрацию (handlers/guest.ts).
  */
 export const board = new Composer<MyContext>();
 
@@ -65,7 +68,9 @@ function miniappBoardUrl(directionId: number, fromSide: string, day: string): st
   }
 }
 
-export async function boardScreen(ctx: MyContext, tab: Tab = 't', routeIdx = 0, wantDay?: string, wantPage = 0): Promise<void> {
+export async function boardScreen(ctx: MyContext, wantTab: Tab = 't', routeIdx = 0, wantDay?: string, wantPage = 0): Promise<void> {
+  const me = ctx.user;
+  const tab: Tab = me ? wantTab : 't';
   const routes = await listRoutes();
   const ri = routes[routeIdx] ? routeIdx : 0;
   const route = routes[ri];
@@ -78,9 +83,8 @@ export async function boardScreen(ctx: MyContext, tab: Tab = 't', routeIdx = 0, 
   const label = days[di]?.label ?? day;
 
   const q = { directionId: route.directionId, fromSide: route.fromSide, day };
-  const [trips, reqs] = await Promise.all([openTrips(q), openRequests(q)]);
-  const me = ctx.user!;
-  const driver = await getDriver(me.id);
+  const [trips, reqs] = await Promise.all([openTrips(q), me ? openRequests(q) : []]);
+  const driver = me ? await getDriver(me.id) : undefined;
   const canTake = driver?.status === 'approved';
 
   // Длинный список — по страницам, листаются кнопками в том же сообщении.
@@ -116,9 +120,9 @@ export async function boardScreen(ctx: MyContext, tab: Tab = 't', routeIdx = 0, 
   const items: Btn[][] =
     tab === 't'
       ? pageTrips.map((x) =>
-          x.driverId === me.id
+          x.driverId === me?.id
             ? [{ text: cut(`📋 ${t('board-my-trip')} ${fmtTime(x.departsAt)}`, 60), data: `d:t:${x.id}` }]
-            : [{ text: cut(`🚗 ${t('board-ride')} ${fmtTime(x.departsAt)} · ${x.driver.name}`, 60), data: `p:bt:${x.id}` }],
+            : [{ text: cut(`🚗 ${t(me ? 'board-ride' : 'board-book')} ${fmtTime(x.departsAt)} · ${x.driver.name}`, 60), data: `p:bt:${x.id}` }],
         )
       : canTake
         ? pageReqs.map((r) => [{ text: cut(`✋ ${t('btn-take-request')}: ${requestWhen(r)} · ${t('seats-count', { n: r.seats })}`, 60), data: `r:take:${r.id}` }])
@@ -129,10 +133,12 @@ export async function boardScreen(ctx: MyContext, tab: Tab = 't', routeIdx = 0, 
     ctx,
     text,
     kb([
-      [
-        { text: `🚗 ${t('board-tab-trips')} · ${trips.length}`, data: go('t', ri, day), style: tab === 't' ? 'primary' : undefined },
-        { text: `🙋 ${t('board-tab-requests')} · ${reqs.length}`, data: go('r', ri, day), style: tab === 'r' ? 'primary' : undefined },
-      ],
+      me
+        ? [
+            { text: `🚗 ${t('board-tab-trips')} · ${trips.length}`, data: go('t', ri, day), style: tab === 't' ? 'primary' : undefined },
+            { text: `🙋 ${t('board-tab-requests')} · ${reqs.length}`, data: go('r', ri, day), style: tab === 'r' ? 'primary' : undefined },
+          ]
+        : [],
       ...(routes.length > 1
         ? (routes.length <= 2 ? [routes] : routes.map((r) => [r])).map((row) =>
             row.map((r) => {
@@ -155,9 +161,27 @@ export async function boardScreen(ctx: MyContext, tab: Tab = 't', routeIdx = 0, 
             { text: t('btn-leave-request'), data: `b:req:${ri}:${day}` },
             canTake && { text: t('menu-post-trip'), data: 'd:post' },
           ],
+      // Гость: водителю тоже сначала нужна регистрация — её начнёт эта кнопка.
+      me ? [] : [{ text: t('menu-become-driver'), data: 'g:drv' }],
       [{ text: t('btn-refresh'), data: go(tab, ri, day, page) }, webApp ? { text: t('board-open-app'), webApp } : null],
     ]),
   );
+}
+
+/**
+ * Доска для гостя по «Старт»: ближайший день с рейсами из «сегодня» и «завтра».
+ * Сегодня пусто, а завтра есть — сразу завтра; пусто оба дня — сегодня (там кнопка заявки).
+ */
+export async function guestBoard(ctx: MyContext, routeIdx = 0): Promise<void> {
+  const routes = await listRoutes();
+  const route = routes[routeIdx] ?? routes[0];
+  const [today, tomorrow] = await boardDays();
+  let day = today;
+  if (route && today && tomorrow) {
+    const q = { directionId: route.directionId, fromSide: route.fromSide };
+    if ((await openTrips({ ...q, day: today })).length === 0 && (await openTrips({ ...q, day: tomorrow })).length > 0) day = tomorrow;
+  }
+  await boardScreen(ctx, 't', routes[routeIdx] ? routeIdx : 0, day);
 }
 
 board.callbackQuery('b:home', (ctx) => boardScreen(ctx));

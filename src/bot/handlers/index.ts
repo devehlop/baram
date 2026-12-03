@@ -12,6 +12,7 @@ import { admin, adminMenu } from './admin.js';
 import { board, boardScreen } from './board.js';
 import { becomeDriver, driver, driverData, driverTrips, postTripMenu, toDriverMenu, toPassengerMenu } from './driver.js';
 import { parcels, sendParcel } from './parcels.js';
+import { guest } from './guest.js';
 import { findTrip, help, myTrips, passenger } from './passenger.js';
 import { requests, requestsList } from './requests.js';
 
@@ -27,18 +28,16 @@ handlers.command('privacy', async (ctx) => {
 
 handlers.command('admin', adminMenu);
 
-// Всё остальное доступно только после регистрации. Исключение — кнопки админа:
-// админ задаётся по Telegram ID и может работать с уведомлениями, даже не пройдя анкету пассажира.
-handlers.use(async (ctx, next) => {
-  if (ctx.user) return next();
-  if (ctx.isAdmin && ctx.callbackQuery?.data?.startsWith('a:')) return next();
-  if (ctx.callbackQuery) await answerCb(ctx.callbackQuery.id);
-  // Метка из ссылки «?start=…» едет через всю регистрацию: источник и рейс, ради которого человек пришёл.
-  await enter(ctx, 'registration', startPayloadOf(ctx.message?.text));
-});
+// Кто ещё не регистрировался — гость: видит рейсы, а регистрация начинается по «Забронировать» и другим
+// действиям (handlers/guest.ts). Исключение — кнопки админа: админ задаётся по Telegram ID и может работать
+// с уведомлениями, даже не пройдя анкету пассажира.
+handlers.filter((ctx) => !ctx.user && !(ctx.isAdmin && ctx.callbackQuery?.data?.startsWith('a:')), guest);
 
 handlers.command('start', async (ctx) => {
   const payload = startPayloadOf(ctx.message?.text);
+  // Из Mini App: «Забронировать» у рейса.
+  const book = /^bt_(\d{1,9})$/.exec(payload ?? '');
+  if (book) return enter(ctx, 'search', { tripId: Number(book[1]) });
   // Из Mini App: «Взять заявку» и «Оставить заявку» ведут в чат сразу на доску (b_r_0_2026-11-10) или в заявку (b_req_…).
   const toBoard = /^b_(t|r|req)_(\d+)_(\d{4}-\d{2}-\d{2})?$/.exec(payload ?? '');
   if (toBoard) {
