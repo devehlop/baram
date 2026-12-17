@@ -4,7 +4,8 @@ import { Avatar, Button, Chip, ErrorNote, Icon, Loading, MenuTile, PageHeader, S
 import { BoardLink } from './Passenger';
 import { BAGGAGE, dateTime, mapsUrl, money, parseTime, phone, seats, time } from '../format';
 import { errorText, useLoad, useNav } from '../nav';
-import { Rosette, TulipBand } from '../Ornaments';
+import { GarlandBand, Rosette, TulipBand } from '../Ornaments';
+import { NEW_YEAR } from '../season';
 import { haptic } from '../tg';
 import type { Booking, DriverHome, PickupMode, Trip, Trunk } from '../types';
 
@@ -66,7 +67,7 @@ export function DriverHomeScreen() {
   };
 
   return (
-    <Screen>
+    <Screen top={NEW_YEAR ? <GarlandBand /> : undefined}>
       <div className="row" style={{ paddingTop: 8 }}>
         <Avatar name={data.driver.name} large />
         <div style={{ flex: 1 }}>

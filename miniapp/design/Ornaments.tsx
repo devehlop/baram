@@ -11,6 +11,8 @@ const C = {
   greenDeep: '#174A36',
   leaf: '#7FB48F',
   gold: '#D9A33A',
+  goldSoft: '#F6E3B8',
+  inkMuted: '#5E4A3F',
   white: '#FFFFFF',
 };
 
@@ -111,6 +113,41 @@ export function Rosette({ size = 20, color = C.red, label }: { size?: number; co
       <rect x="28" y="28" width="32" height="32" fill={C.gold} transform="rotate(45 44 44)" />
       <path d="M44 32 L56 44 L44 56 L32 44 Z" fill={C.ink} />
       <circle cx="44" cy="44" r="4" fill={C.canvas} />
+    </svg>
+  );
+}
+
+/**
+ * Новогодняя гирлянда: тёплые золотые огоньки и игрушки-розетки (красная и зелёная) на шнуре.
+ * Ставится вместо верхней узорной полосы на время праздников, см. season.ts.
+ * Огоньки тихо мерцают; при «уменьшить движение» в настройках телефона — не мерцают.
+ * Плитки нарисованы отдельными элементами, а не <pattern>: внутри <pattern> анимация не работает.
+ */
+export function GarlandBand({ height = 40 }: { height?: number }) {
+  const k = height / 32;
+  const w = 48 * k;
+  const tiles = Math.ceil(520 / w); // экран не шире 480 px
+  return (
+    <svg width="100%" height={height} aria-hidden="true" className="garland" style={{ display: 'block' }}>
+      {Array.from({ length: tiles }, (_, i) => (
+        <g key={i} transform={`translate(${i * w} 0) scale(${k})`}>
+          <path d="M0 3 Q24 19 48 3" fill="none" stroke={C.inkMuted} strokeWidth={1.5} />
+          {[12, 36].map((x, j) => (
+            <g key={x}>
+              <path d={`M${x} 8.5 V11`} stroke={C.inkMuted} strokeWidth={1.5} />
+              <circle cx={x} cy={15} r={5.5} fill={C.goldSoft} className={`garland__light garland__light--${(i + j) % 3}`} />
+              <rect x={x - 1.8} y={10.5} width={3.6} height={2} rx={0.6} fill={C.inkMuted} />
+              <ellipse cx={x} cy={15.5} rx={2.6} ry={3.4} fill={C.gold} />
+            </g>
+          ))}
+          <path d="M24 11 V17" stroke={C.inkMuted} strokeWidth={1.2} />
+          <g transform="translate(24 23.5)">
+            <rect x={-4} y={-4} width={8} height={8} fill={i % 2 ? C.green : C.red} />
+            <rect x={-4} y={-4} width={8} height={8} fill={i % 2 ? C.green : C.red} transform="rotate(45)" />
+            <circle r={1.8} fill={C.gold} />
+          </g>
+        </g>
+      ))}
     </svg>
   );
 }
