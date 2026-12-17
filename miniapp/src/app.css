@@ -252,3 +252,11 @@ textarea.input { height: 88px; padding: 10px 14px; resize: none; line-height: 1.
 .scroller::-webkit-scrollbar { display: none; }
 .pill { flex-shrink: 0; min-height: var(--h-button-small); padding: 0 12px; border-radius: 18px; border: 1.5px solid var(--c-line); background: var(--c-surface); font-size: var(--fs-small); font-weight: 600; color: var(--c-ink); }
 .pill[aria-pressed='true'] { border-color: var(--c-red); background: var(--c-red); color: #FFFFFF; }
+
+/* ——— Новый год (season.ts) ——— */
+/* Тёплый свет вместо разноцветных мигалок: ореол огонька медленно гаснет и разгорается, у соседей — со сдвигом. */
+.garland__light { animation: garland-glow 2.8s ease-in-out infinite alternate; }
+.garland__light--1 { animation-delay: -0.9s; }
+.garland__light--2 { animation-delay: -1.9s; }
+@keyframes garland-glow { from { opacity: 1; } to { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .garland__light { animation: none; } }

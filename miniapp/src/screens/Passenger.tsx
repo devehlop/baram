@@ -2,7 +2,8 @@ import { api } from '../api';
 import { Button, ErrorNote, Icon, Loading, MenuTile, PageHeader, Screen } from '../components';
 import { dateTime, dayLong, minutesLabel, phone, STATUS, time } from '../format';
 import { errorText, useLoad, useNav } from '../nav';
-import { ChuvashBand, Rosette, TulipBand } from '../Ornaments';
+import { ChuvashBand, GarlandBand, Rosette, TulipBand } from '../Ornaments';
+import { NEW_YEAR } from '../season';
 import { closeToBot } from '../tg';
 import type { Booking, FormData, RideRequest, TimeKind, Trip } from '../types';
 
@@ -26,10 +27,10 @@ export function Home() {
   };
 
   return (
-    <Screen top={<ChuvashBand height={20} inverse />}>
+    <Screen top={NEW_YEAR ? <GarlandBand /> : <ChuvashBand height={20} inverse />}>
       <div className="hello">
         <div>
-          <div className="hello__hi">Исәнмесез,</div>
+          <div className="hello__hi">{NEW_YEAR ? 'Яңа ел белән,' : 'Исәнмесез,'}</div>
           <div className="hello__name">{me.user!.name}</div>
         </div>
         <div className="logo-square" aria-hidden="true">

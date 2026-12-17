@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Avatar, Button, Chip, ErrorNote, Loading, PageHeader, Screen, TripCard } from '../components';
 import { BAGGAGE, minutesLabel, seats } from '../format';
 import { errorText, useLoad, useNav } from '../nav';
-import { Rosette } from '../Ornaments';
+import { GarlandBand, Rosette } from '../Ornaments';
+import { NEW_YEAR } from '../season';
 import { haptic, openBot } from '../tg';
 import type { BoardData, PublicRequest, TimeKind, Trip } from '../types';
 
@@ -51,7 +52,7 @@ export function Board(props: { initialRoute?: string; initialDay?: string; initi
   };
 
   return (
-    <Screen>
+    <Screen top={guest && NEW_YEAR ? <GarlandBand /> : undefined}>
       <PageHeader title={guest ? 'Рейсы' : 'Доска'} sub={data?.route ? `${data.route.label} · ${dayLabel}` : undefined} onBack={guest ? undefined : nav.back} big />
       {guest && (
         <div className="notice notice--gold">
