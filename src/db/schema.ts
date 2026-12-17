@@ -459,6 +459,51 @@ export const channelPosts = pgTable(
   (t) => [uniqueIndex('channel_posts_direction_day').on(t.directionId, t.day)],
 );
 
+/** Почему подписка на «Рейсы на день» выключена: человек нажал «Не присылать» или заблокировал бота. */
+export type DayOffReason = 'user' | 'blocked';
+
+/**
+ * Подписка «Рейсы на день» в личном чате с ботом: на какой маршрут (направление и сторона)
+ * присылать сводку. Ключ — id чата, а не пользователя: подписаться может и гость без регистрации.
+ * Строка не удаляется при отписке, а получает offAt — так в статистике видно, сколько отписалось.
+ */
+export const daySubscriptions = pgTable(
+  'day_subscriptions',
+  {
+    chatId: bigint('chat_id', { mode: 'number' }).notNull(),
+    directionId: integer('direction_id')
+      .notNull()
+      .references(() => directions.id),
+    fromSide: text('from_side').$type<Side>().notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    offAt: ts('off_at'),
+    offReason: text('off_reason').$type<DayOffReason>(),
+  },
+  (t) => [primaryKey({ columns: [t.chatId, t.directionId, t.fromSide] })],
+);
+
+/** Сводка «Рейсы на <день>», присланная в чат: одна на чат и день, дальше она обновляется. */
+export const dayDigests = pgTable(
+  'day_digests',
+  {
+    chatId: bigint('chat_id', { mode: 'number' }).notNull(),
+    day: text('day').notNull(),
+    /** Номер сообщения. В MAX номера больше 2^31 (src/max/messages.ts), поэтому bigint. */
+    messageId: bigint('message_id', { mode: 'number' }).notNull(),
+    /**
+     * id сообщения в самом MAX (mid). Номер messageId бот в MAX помнит только до перезапуска,
+     * а по mid сводку можно изменить и удалить и после него. В Telegram — null.
+     */
+    maxMid: text('max_mid'),
+    lastText: text('last_text').notNull(),
+    /** Рейсы в сводке, когда её последний раз присылали заново. Рейс сверх них — повод опустить сводку вниз чата. */
+    shownTrips: jsonb('shown_trips').$type<number[]>().notNull().default([]),
+    /** Когда сводку последний раз присылали (а не правили): чаще digest_resend_minutes вниз не опускаем. */
+    sentAt: ts('sent_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.chatId, t.day] })],
+);
+
 /** Числа-правила: лимиты и сроки. Меняются админом без правки кода. */
 export const settings = pgTable('settings', {
   key: text('key').primaryKey(),

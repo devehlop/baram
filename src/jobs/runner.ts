@@ -1,3 +1,4 @@
+import { runDigests } from '../bot/digest.js';
 import { completeTripAction, escalateRequest, expireParcelsAction, expireRequestsAction } from '../bot/actions.js';
 import { kb, notifyUser } from '../bot/tg.js';
 import { t } from '../i18n.js';
@@ -99,6 +100,13 @@ export async function runJobs(): Promise<void> {
   await each('autoclose', await staleTripIds(), async (id) => {
     await completeTripAction(id, null);
   });
+
+  // «Рейсы на день» подписчикам: новые сводки, правки, сводку с новым рейсом — вниз чата.
+  try {
+    await runDigests();
+  } catch (e) {
+    log.error({ err: e }, 'Ошибка «Рейсов на день»');
+  }
 }
 
 export function startJobs(intervalMs = 30_000): () => void {

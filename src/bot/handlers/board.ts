@@ -4,6 +4,7 @@ import { t } from '../../i18n.js';
 import { cut, esc, money } from '../../lib/format.js';
 import { fmtMinutes, fmtTime } from '../../lib/time.js';
 import { boardDays, listRoutes, openRequests, openTrips, type PublicRequest } from '../../services/board.js';
+import { isSubscribedDay } from '../../services/digest.js';
 import { getDriver } from '../../services/drivers.js';
 import { loadSettings } from '../../services/settings.js';
 import type { TripView } from '../../services/trips.js';
@@ -27,7 +28,8 @@ export const board = new Composer<MyContext>();
 type Tab = 't' | 'r';
 const MAX_ITEMS = 10;
 
-function tripLine(x: TripView): string {
+/** Строка рейса: время, водитель, машина, места, цена. Та же — в сводке «Рейсы на день» (src/bot/digest.ts). */
+export function boardTripLine(x: TripView): string {
   const d = x.driver;
   const extra = [
     x.villages && '🏡',
@@ -86,6 +88,7 @@ export async function boardScreen(ctx: MyContext, wantTab: Tab = 't', routeIdx =
   const [trips, reqs] = await Promise.all([openTrips(q), me ? openRequests(q) : []]);
   const driver = me ? await getDriver(me.id) : undefined;
   const canTake = driver?.status === 'approved';
+  const subscribed = await isSubscribedDay(ctx.chat!.id, route);
 
   // Длинный список — по страницам, листаются кнопками в том же сообщении.
   const total = tab === 't' ? trips.length : reqs.length;
@@ -97,7 +100,7 @@ export async function boardScreen(ctx: MyContext, wantTab: Tab = 't', routeIdx =
   const list =
     tab === 't'
       ? trips.length
-        ? pageTrips.map(tripLine).join('\n')
+        ? pageTrips.map(boardTripLine).join('\n')
         : t('board-no-trips')
       : reqs.length
         ? pageReqs.map(requestLine).join('\n')
@@ -161,6 +164,8 @@ export async function boardScreen(ctx: MyContext, wantTab: Tab = 't', routeIdx =
             { text: t('btn-leave-request'), data: `b:req:${ri}:${day}` },
             canTake && { text: t('menu-post-trip'), data: 'd:post' },
           ],
+      // «Рейсы на день» в чат: подписка на этот маршрут (handlers/digest.ts).
+      tab === 't' ? [{ text: t(subscribed ? 'digest-btn-off' : 'digest-btn-on'), data: `dg:${subscribed ? 'no' : 'on'}:${ri}:${day}` }] : [],
       // Гость: водителю тоже сначала нужна регистрация — её начнёт эта кнопка.
       me ? [] : [{ text: t('menu-become-driver'), data: 'g:drv' }],
       [{ text: t('btn-refresh'), data: go(tab, ri, day, page) }, webApp ? { text: t('board-open-app'), webApp } : null],
