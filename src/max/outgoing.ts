@@ -120,7 +120,7 @@ function sentMessage(chatId: number, num: number, text?: string) {
   return { message_id: num, date: Math.floor(Date.now() / 1000), chat: { id: chatId, type: 'private' }, text };
 }
 
-async function post(chatId: number, body: { text?: string; format?: 'html'; attachments: object[] }, noPreview: boolean, sticky?: object) {
+async function post(chatId: number, body: { text?: string; format?: 'html'; attachments: object[]; notify?: false }, noPreview: boolean, sticky?: object) {
   const userId = await maxUserIdOf(chatId);
   if (!userId) return null;
   const query = { user_id: userId, disable_link_preview: noPreview || undefined };
@@ -149,7 +149,9 @@ async function callMax(method: string, p: Payload): Promise<TgResult> {
     case 'sendMessage': {
       const kb = maxKeyboard(p.reply_markup);
       const sticky = kb && p.reply_markup?.keyboard ? kb : undefined;
-      const num = await post(chatId, { text: p.text, format: format(p), attachments: kb ? [kb] : [] }, !!p.link_preview_options?.is_disabled, sticky);
+      // disable_notification — сообщение без звука и пуша; в MAX это notify: false.
+      const quiet = p.disable_notification ? { notify: false as const } : {};
+      const num = await post(chatId, { text: p.text, format: format(p), attachments: kb ? [kb] : [], ...quiet }, !!p.link_preview_options?.is_disabled, sticky);
       return num ? { ok: true, result: sentMessage(chatId, num, p.text) } : fail(400, 'Bad Request: chat not found');
     }
     case 'editMessageText':

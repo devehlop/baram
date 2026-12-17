@@ -10,6 +10,7 @@ import { answerCb, send } from '../tg.js';
 import { menuKeyOf, showMenu, type MenuKey } from '../ui/menu.js';
 import { admin, adminMenu } from './admin.js';
 import { board, boardScreen } from './board.js';
+import { digest } from './digest.js';
 import { becomeDriver, driver, driverData, driverTrips, postTripMenu, toDriverMenu, toPassengerMenu } from './driver.js';
 import { parcels, sendParcel } from './parcels.js';
 import { guest } from './guest.js';
@@ -31,6 +32,9 @@ handlers.command('admin', adminMenu);
 // Кто ещё не регистрировался — гость: видит рейсы, а регистрация начинается по «Забронировать» и другим
 // действиям (handlers/guest.ts). Исключение — кнопки админа: админ задаётся по Telegram ID и может работать
 // с уведомлениями, даже не пройдя анкету пассажира.
+// «Рейсы на день» — и для гостя, и для зарегистрированного: подписка по id чата.
+handlers.use(digest);
+
 handlers.filter((ctx) => !ctx.user && !(ctx.isAdmin && ctx.callbackQuery?.data?.startsWith('a:')), guest);
 
 handlers.command('start', async (ctx) => {

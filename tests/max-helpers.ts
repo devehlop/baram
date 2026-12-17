@@ -20,6 +20,8 @@ export interface MaxSent {
   format?: string;
   buttons: MaxButton[][];
   images: string[];
+  /** false — отправлено без звука и пуша. */
+  notify?: boolean;
 }
 
 export const MAX_TOKEN = 'max-test-token';
@@ -52,7 +54,7 @@ export class FakeMax {
         const hasApp = JSON.stringify(body.attachments ?? []).includes('"open_app"');
         if (this.rejectOpenApp && hasApp) return json('{"code":"proto.payload","message":"bad open_app"}', 400);
         const mid = `mid.${++this.n}`;
-        this.messages.push({ userId: q.get('user_id')!, mid, seq: ++this.seq, text: body.text ?? '', format: body.format, ...parts(body.attachments) });
+        this.messages.push({ userId: q.get('user_id')!, mid, seq: ++this.seq, text: body.text ?? '', format: body.format, notify: body.notify, ...parts(body.attachments) });
         // id пользователя — 64-битное число без кавычек, как в настоящем ответе.
         return json(`{"message":{"recipient":{"chat_type":"dialog","user_id":${q.get('user_id')}},"body":{"mid":"${mid}","seq":1,"text":null}}}`);
       }

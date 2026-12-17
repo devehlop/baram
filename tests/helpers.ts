@@ -13,6 +13,7 @@ import { clearImageCache } from '../src/services/photos.js';
 import { clearMaxFiles } from '../src/max/files.js';
 import { clearMaxIds } from '../src/max/ids.js';
 import { clearChatMemory } from '../src/bot/tg.js';
+import { clearDigestMemory } from '../src/bot/digest.js';
 import { setStrictTexts } from '../src/i18n.js';
 import { setNow, setZone } from '../src/lib/time.js';
 
@@ -32,9 +33,12 @@ export interface SentMessage {
   reply: string[][] | null;
   removedKeyboard: boolean;
   photos: number;
+  /** Отправлено без звука (disable_notification). */
+  silent?: boolean;
 }
 
 const NOT_MODIFIED = Symbol('not modified');
+const BLOCKED = Symbol('blocked');
 
 /** Подмена Telegram: вместо сети запоминает всё, что бот отправил. */
 export class FakeTelegram {
@@ -49,6 +53,16 @@ export class FakeTelegram {
   profilePhotos = new Map<number, string>();
   /** Какие файлы скачивались по ссылке /file/bot<токен>/… */
   downloads: string[] = [];
+  /** Кто остановил бота: отправка в этот чат — ошибка 403, как в Telegram. */
+  blocked = new Set<number>();
+  /** Сбои по методу: ответ с ошибкой times раз подряд (по умолчанию — всегда). */
+  private failures = new Map<string, { code: number; description: string; times: number }>();
+  /** Сколько раз вызывался каждый метод. */
+  calls = new Map<string, number>();
+
+  fail(method: string, code: number, description: string, times = Infinity): void {
+    this.failures.set(method, { code, description, times });
+  }
 
   fetch = (async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const href = String(url);
@@ -59,8 +73,18 @@ export class FakeTelegram {
     }
     const method = href.split('/').pop()!;
     const payload = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, any>) : init?.body ? await this.multipart(init) : {};
-    const result = this.handle(method, payload);
-    const body = result === NOT_MODIFIED
+    this.calls.set(method, (this.calls.get(method) ?? 0) + 1);
+    const failure = this.failures.get(method);
+    if (failure && failure.times > 0) {
+      failure.times--;
+      return new Response(JSON.stringify({ ok: false, error_code: failure.code, description: failure.description }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    const result = this.blocked.has(Number(payload.chat_id)) ? BLOCKED : this.handle(method, payload);
+    const body = result === BLOCKED
+      ? { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' }
+      : result === NOT_MODIFIED
       ? { ok: false, error_code: 400, description: 'Bad Request: message is not modified: specified new message content and reply markup are exactly the same' }
       : { ok: true, result };
     return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
@@ -95,7 +119,7 @@ export class FakeTelegram {
     switch (method) {
       case 'sendMessage': {
         const messageId = this.nextId++;
-        this.messages.push({ chatId: chat.id || 0, messageId, seq: ++this.seq, text: p.text, photos: 0, ...this.parseMarkup(p.reply_markup) });
+        this.messages.push({ chatId: chat.id || 0, messageId, seq: ++this.seq, text: p.text, photos: 0, silent: !!p.disable_notification, ...this.parseMarkup(p.reply_markup) });
         if (Number.isNaN(chat.id)) this.messages[this.messages.length - 1]!.chatId = -1;
         return { message_id: messageId, date, chat, text: p.text };
       }
@@ -324,6 +348,7 @@ export async function setup(opts: { adminIds?: number[]; now?: string } = {}): P
   clearMaxIds();
   clearMaxFiles();
   clearChatMemory();
+  clearDigestMemory();
   await seed();
   const h: Harness = {
     bot,

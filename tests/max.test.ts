@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { app } from '../src/app.js';
+import { app, initApp } from '../src/app.js';
 import { createApi } from '../src/api/server.js';
 import { signInitData, verifyMaxInitData } from '../src/api/auth.js';
+import { runDigests } from '../src/bot/digest.js';
+import { cancelTripAction } from '../src/bot/actions.js';
+import { clearMaxMessages } from '../src/max/messages.js';
+import { digestStats } from '../src/services/digest.js';
 import { sendPhotos } from '../src/bot/tg.js';
 import { maxFiles } from '../src/db/schema.js';
 import { parseMaxJson } from '../src/max/client.js';
@@ -11,7 +15,7 @@ import { botLink } from '../src/services/links.js';
 import { getImage } from '../src/services/photos.js';
 import { getUserByTg, createUser } from '../src/services/users.js';
 import { submitDriverForm } from '../src/services/drivers.js';
-import { ADMIN_ID, approvedDriver, postTrip, setup, type Harness } from './helpers.js';
+import { ADMIN_ID, approvedDriver, postTrip, setClock, setup, type Harness } from './helpers.js';
 import { MAX_TOKEN, withMax, type MaxHarness } from './max-helpers.js';
 
 // Вторник, 10 ноября 2026, 09:00 по Москве.
@@ -189,6 +193,67 @@ describe('MAX и Telegram вместе', () => {
     await sendPhotos(id, ['car1', 'max:tok-car']);
     const last = mx.fake.of(AIGUL).at(-1)!;
     expect(last.images).toEqual([expect.stringMatching(/^up-/), 'tok-car']);
+  });
+});
+
+describe('MAX: рейсы на день', () => {
+  it('гость из MAX подписывается на доске; сводка приходит, а при подписке — без звука', async () => {
+    await approvedDriver(h, 301, 'Ильдар', '+79170000301');
+    const a = mx.user(AIGUL, 'Айгуль');
+    await a.start();
+    await a.press('🔔 Присылать рейсы на день');
+    await postTrip(301, { time: '17:00' });
+    await runDigests();
+    const first = mx.fake.of(AIGUL).filter((m) => m.text.startsWith('🚗 <b>Рейсы на'));
+    expect(first).toHaveLength(1);
+    expect(first[0]!.text).toContain('Ильдар');
+    // Первая сводка дня — со звуком.
+    expect(first[0]!.notify).toBeUndefined();
+
+    // Отписался и подписался снова, когда рейс уже есть: сводка сразу и без звука.
+    await a.press('🔕 Не присылать');
+    await a.press('🔔 Присылать снова');
+    const again = mx.fake.of(AIGUL).filter((m) => m.text.startsWith('🚗 <b>Рейсы на'));
+    expect(again).toHaveLength(1);
+    expect(again[0]!.notify).toBe(false);
+  });
+
+  it('после перезапуска бота сводка в MAX правится и опускается в том же сообщении, без дубля', async () => {
+    await approvedDriver(h, 301, 'Ильдар', '+79170000301');
+    await approvedDriver(h, 302, 'Рустам', '+79170000302');
+    const a = mx.user(AIGUL, 'Айгуль');
+    await a.start();
+    await a.press('🔔 Присылать рейсы на день');
+    const trip = await postTrip(301, { time: '17:00' });
+    await postTrip(302, { time: '18:00' });
+    await runDigests();
+    const digest = () => mx.fake.of(AIGUL).filter((m) => m.text.startsWith('🚗 <b>Рейсы на'));
+    const mid = digest()[0]!.mid;
+
+    // Перезапуск: бот забыл номера сообщений MAX.
+    clearMaxMessages();
+    await cancelTripAction(trip.id, { driverId: (await getUserByTg(301))!.id });
+    await runDigests();
+    expect(digest()).toHaveLength(1);
+    expect(digest()[0]!.mid).toBe(mid);
+    expect(digest()[0]!.text).not.toContain('Ильдар');
+
+    // Следующий день: сводка удаляется из чата и после перезапуска.
+    clearMaxMessages();
+    setClock('2026-11-11T06:00:00Z');
+    await runDigests();
+    expect(digest()).toHaveLength(0);
+  });
+
+  it('бот в MAX выключен — подписки людей из MAX не снимаются', async () => {
+    await approvedDriver(h, 301, 'Ильдар', '+79170000301');
+    const a = mx.user(AIGUL, 'Айгуль');
+    await a.start();
+    await a.press('🔔 Присылать рейсы на день');
+    initApp({ ...app, max: undefined });
+    await postTrip(301, { time: '17:00' });
+    await runDigests();
+    expect(await digestStats()).toEqual({ active: 1, activeMax: 1, offUser: 0, offBlocked: 0 });
   });
 });
 

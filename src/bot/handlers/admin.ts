@@ -10,6 +10,7 @@ import { getDriver, grantPrivilege, listDriversByStatus, revokePrivilege } from 
 import { lowRatings, ratingOf } from '../../services/ratings.js';
 import { candidateDrivers, getRequest, listEscalatedRequests } from '../../services/requests.js';
 import { loadSettings, SETTING_KEYS } from '../../services/settings.js';
+import { digestStats } from '../../services/digest.js';
 import { activity, funnel, startsBySource } from '../../services/stats.js';
 import { getTrip } from '../../services/trips.js';
 import { botLink, CHANNEL_SOURCE, DRIVER_SOURCE_PREFIX } from '../../services/links.js';
@@ -78,7 +79,7 @@ const pct = (n: number, of: number): string => (of > 0 ? ` · ${Math.round((n / 
 
 async function statsScreen(ctx: MyContext, p: StatsPeriod): Promise<void> {
   const since = periodStart(p);
-  const [f, a] = await Promise.all([funnel(since), activity(since)]);
+  const [f, a, dg] = await Promise.all([funnel(since), activity(since), digestStats()]);
   const text = [
     `<b>${t('adm-stats-title', { period: periodLabel(p) })}</b>`,
     t('adm-stats-funnel', {
@@ -114,6 +115,7 @@ async function statsScreen(ctx: MyContext, p: StatsPeriod): Promise<void> {
       driversPending: a.driversPending,
       driverForms: a.driverForms,
     }),
+    t('adm-stats-digest', { active: dg.active, activeMax: dg.activeMax, offUser: dg.offUser, offBlocked: dg.offBlocked }),
     `<i>${t('adm-stats-note')}</i>`,
   ].join('\n\n');
   const tab = (key: StatsPeriod, label: string): Btn => ({ text: key === p ? `· ${label} ·` : label, data: `a:st:${key}` });

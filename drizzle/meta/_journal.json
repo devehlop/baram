@@ -64,6 +64,13 @@
       "when": 1796257463579,
       "tag": "0008_visitors_reg_started",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797520592982,
+      "tag": "0009_day_digest",
+      "breakpoints": true
     }
   ]
 }

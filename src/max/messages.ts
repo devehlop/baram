@@ -59,3 +59,9 @@ export function noteContent(num: number, content: Pick<Entry, 'text' | 'format' 
   const e = byNum.get(num);
   if (e) Object.assign(e, content);
 }
+
+/** Забыть все номера — как после перезапуска бота. Для тестов. */
+export function clearMaxMessages(): void {
+  byNum.clear();
+  byMid.clear();
+}
