@@ -174,21 +174,25 @@ export class MaxTestUser {
     throw new Error(`Кнопка «${label}» не найдена. Есть: ${this.buttons().join(' | ')}\nПоследнее сообщение: ${this.last()}`);
   }
 
+  /** Сообщения бота без сводок «Рейсы на …»: они приходят всем и проверяются отдельно (digest.test.ts). */
+  private dialog() {
+    return this.max.fake.of(this.userId).filter((m) => !m.text.startsWith('🚗 <b>Рейсы на '));
+  }
+
   last(): string {
-    const msgs = this.max.fake.of(this.userId);
+    const msgs = this.dialog();
     return msgs[msgs.length - 1]?.text ?? '';
   }
 
   fresh(): string {
-    return this.max.fake
-      .of(this.userId)
+    return this.dialog()
       .filter((m) => m.seq > this.mark)
       .map((m) => m.text)
       .join('\n---\n');
   }
 
   all(): string {
-    return this.max.fake.of(this.userId).map((m) => m.text).join('\n---\n');
+    return this.dialog().map((m) => m.text).join('\n---\n');
   }
 
   /** Кнопки последнего сообщения с кнопками. */

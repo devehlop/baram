@@ -36,6 +36,14 @@ async function each<T>(name: string, items: T[], fn: (item: T) => Promise<void>)
  * действует сразу.
  */
 export async function runJobs(): Promise<void> {
+  // «Рейсы на день»: новые сводки, правки, сводку с новым рейсом — вниз чата. Идёт первой, чтобы напоминания
+  // из этого же прохода остались в чате ниже сводки.
+  try {
+    await runDigests();
+  } catch (e) {
+    log.error({ err: e }, 'Ошибка «Рейсов на день»');
+  }
+
   // «Едете сегодня в 17:00?» — за confirm_ask_hours до выезда.
   await each('confirm-ask', await dueConfirmAsks(), async (id) => {
     const b = await getBooking(id);
@@ -101,12 +109,6 @@ export async function runJobs(): Promise<void> {
     await completeTripAction(id, null);
   });
 
-  // «Рейсы на день» подписчикам: новые сводки, правки, сводку с новым рейсом — вниз чата.
-  try {
-    await runDigests();
-  } catch (e) {
-    log.error({ err: e }, 'Ошибка «Рейсов на день»');
-  }
 }
 
 export function startJobs(intervalMs = 30_000): () => void {

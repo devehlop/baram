@@ -197,11 +197,10 @@ describe('MAX и Telegram вместе', () => {
 });
 
 describe('MAX: рейсы на день', () => {
-  it('гость из MAX подписывается на доске; сводка приходит, а при подписке — без звука', async () => {
+  it('гость из MAX получает сводку без кнопок, а после повторной подписки — без звука', async () => {
     await approvedDriver(h, 301, 'Ильдар', '+79170000301');
     const a = mx.user(AIGUL, 'Айгуль');
     await a.start();
-    await a.press('🔔 Присылать рейсы на день');
     await postTrip(301, { time: '17:00' });
     await runDigests();
     const first = mx.fake.of(AIGUL).filter((m) => m.text.startsWith('🚗 <b>Рейсы на'));
@@ -223,7 +222,6 @@ describe('MAX: рейсы на день', () => {
     await approvedDriver(h, 302, 'Рустам', '+79170000302');
     const a = mx.user(AIGUL, 'Айгуль');
     await a.start();
-    await a.press('🔔 Присылать рейсы на день');
     const trip = await postTrip(301, { time: '17:00' });
     await postTrip(302, { time: '18:00' });
     await runDigests();
@@ -249,11 +247,10 @@ describe('MAX: рейсы на день', () => {
     await approvedDriver(h, 301, 'Ильдар', '+79170000301');
     const a = mx.user(AIGUL, 'Айгуль');
     await a.start();
-    await a.press('🔔 Присылать рейсы на день');
     initApp({ ...app, max: undefined });
     await postTrip(301, { time: '17:00' });
     await runDigests();
-    expect(await digestStats()).toEqual({ active: 1, activeMax: 1, offUser: 0, offBlocked: 0 });
+    expect(await digestStats()).toEqual({ active: 2, activeMax: 1, offUser: 0, offBlocked: 0 });
   });
 });
 
