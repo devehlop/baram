@@ -3,6 +3,7 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { app } from '../app.js';
 import { bookings, drivers, requests, trips, users, visitors } from '../db/schema.js';
 import { now } from '../lib/time.js';
+import { subscribeByDefault } from './digest.js';
 import { sourceOf, startPayloadOf } from './links.js';
 
 /**
@@ -26,6 +27,8 @@ export async function noteVisit(telegramId: number, text?: string): Promise<void
     .insert(visitors)
     .values({ telegramId, source, firstSeenAt: at, lastSeenAt: at })
     .onConflictDoUpdate({ target: visitors.telegramId, set: { lastSeenAt: at } });
+  // Новичку «Рейсы на день» включены сразу, выключить можно кнопкой.
+  await subscribeByDefault(telegramId);
 }
 
 /** Метка источника человека, ещё не прошедшего регистрацию: её запишем в users.source. */

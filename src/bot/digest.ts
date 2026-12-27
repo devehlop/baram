@@ -15,6 +15,7 @@ import {
   digestsBefore,
   digestsOf,
   saveDigest,
+  subscribeByDefault,
   unsubscribeDay,
   type DayRoute,
   type DigestRow,
@@ -25,7 +26,8 @@ import { boardTripLine } from './handlers/board.js';
 import { deleteMessage, isLastInChat, kb, noteMessage, type Btn } from './tg.js';
 
 /**
- * «Рейсы на день» — сводка в личном чате с ботом для тех, кто подписался (кнопка «🔔» на доске).
+ * «Рейсы на день» — сводка в личном чате с ботом. Включена всем, кто писал боту; выключается кнопкой
+ * под сводкой или на доске («🔔» / «🔕»).
  * Нужна прежде всего в MAX, где нет канала с рейсами. Устроена как пост канала: одно сообщение на день.
  *
  * Как она живёт:
@@ -76,7 +78,14 @@ class TripCache {
 }
 
 /** Текст и кнопки сводки. tripIds пуст — сводки нет (новую не присылаем, а старую правим на «рейсов больше нет»). */
-export async function buildDigest(routes: DayRoute[], day: string, all: BoardRoute[], cache = new TripCache()): Promise<Digest> {
+export async function buildDigest(
+  routes: DayRoute[],
+  day: string,
+  all: BoardRoute[],
+  cache = new TripCache(),
+  /** id водителя-получателя: свои рейсы ему не присылаем. */
+  ownDriverId?: number,
+): Promise<Digest> {
   const title = `🚗 <b>${t('digest-title', { day: fmtDayKey(day) })}</b>`;
   const footer = `<i>${t('digest-footer')}</i>`;
   const parts = [title];
@@ -87,7 +96,7 @@ export async function buildDigest(routes: DayRoute[], day: string, all: BoardRou
   // Порядок маршрутов — как на доске.
   const mine = all.filter((r) => routes.some((x) => x.directionId === r.directionId && x.fromSide === r.fromSide));
   for (const r of mine) {
-    const trips = await cache.get(r, day);
+    const trips = (await cache.get(r, day)).filter((x) => x.driverId !== ownDriverId);
     if (trips.length === 0) continue;
     const head = `<b>${esc(r.label)}</b>`;
     length += head.length + 2;
@@ -245,6 +254,8 @@ interface Pass {
   /** Человек только что подписался: сводку присылаем сразу и без звука, даже ночью. */
   now: boolean;
   days: string[];
+  /** id в базе по id чата — для зарегистрированных, заполняет loadChats. */
+  userIds: Map<number, number>;
 }
 
 const quiet = (minutes: number) => minutes >= QUIET_FROM || minutes < QUIET_TO;
@@ -258,7 +269,7 @@ async function saveSent(p: Pass, chatId: number, day: string, d: Digest, sent: {
 
 /** Привести сводку чата на один день в соответствие с рейсами. */
 async function syncDay(p: Pass, chatId: number, routes: DayRoute[], day: string, row: DigestRow | undefined): Promise<DayResult> {
-  const d = await buildDigest(routes, day, p.all, p.cache);
+  const d = await buildDigest(routes, day, p.all, p.cache, p.userIds.get(chatId));
   if (!row) {
     // Новая сводка — только если есть рейсы и не ночь. Со звуком: это новость дня.
     if (d.tripIds.length === 0 || (quiet(p.minutes) && !p.now)) return;
@@ -349,18 +360,25 @@ async function newPass(chatIds?: number[]): Promise<Pass> {
     busy,
     now: false,
     days: activeDays(minutes, s.digest_hour),
+    userIds: new Map(),
   };
 }
 
 /** Подписки и сводки чатов из базы. Заблокированным админом подписок как будто нет. */
-async function loadChats(days: string[], chatIds?: number[]) {
+async function loadChats({ days, userIds }: Pass, chatIds?: number[]) {
   const subs = await activeSubscriptions(chatIds);
   const byChat = new Map<number, DigestRow[]>();
   for (const r of await digestsOf(days, chatIds)) byChat.set(r.chatId, [...(byChat.get(r.chatId) ?? []), r]);
   const ids = [...new Set([...subs.keys(), ...byChat.keys()])];
   if (ids.length) {
-    const banned = await app.db.select({ id: users.telegramId, r: users.restriction }).from(users).where(inArray(users.telegramId, ids));
-    for (const u of banned) if (u.r === 'blocked') subs.delete(u.id);
+    const found = await app.db
+      .select({ id: users.telegramId, userId: users.id, r: users.restriction })
+      .from(users)
+      .where(inArray(users.telegramId, ids));
+    for (const u of found) {
+      userIds.set(u.id, u.userId);
+      if (u.r === 'blocked') subs.delete(u.id);
+    }
   }
   return { ids, subs, byChat };
 }
@@ -379,16 +397,19 @@ export async function runDigests(): Promise<void> {
     });
   }
 
+  // Зарегистрированные только через приложение и те, кто писал боту раньше.
+  await subscribeByDefault();
+
   // Что менялось кнопками до этой минуты: если после — чат перечитаем.
   const seen = new Map(versions);
   const p = await newPass();
-  const { ids, subs, byChat } = await loadChats(p.days);
+  const { ids, subs, byChat } = await loadChats(p);
   for (const chatId of ids) {
     if (unreachable(chatId)) continue;
     try {
       await lockChat(chatId, async () => {
         if ((versions.get(chatId) ?? 0) !== (seen.get(chatId) ?? 0)) {
-          const fresh = await loadChats(p.days, [chatId]);
+          const fresh = await loadChats(p, [chatId]);
           return syncChat(p, chatId, fresh.subs.get(chatId) ?? [], fresh.byChat.get(chatId) ?? []);
         }
         return syncChat(p, chatId, subs.get(chatId) ?? [], byChat.get(chatId) ?? []);
@@ -408,7 +429,7 @@ export async function syncDigestOf(chatId: number): Promise<void> {
     p.now = true;
     // Человек сам нажал кнопку — прошлый сбой не повод молчать.
     failures.delete(chatId);
-    const { subs, byChat } = await loadChats(p.days, [chatId]);
+    const { subs, byChat } = await loadChats(p, [chatId]);
     await syncChat(p, chatId, subs.get(chatId) ?? [], byChat.get(chatId) ?? []);
   });
 }

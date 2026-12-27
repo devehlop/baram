@@ -261,15 +261,19 @@ export class TestUser {
   }
 
   /** Текст последнего сообщения бота этому человеку. */
+  /** Сообщения бота без сводок «Рейсы на …»: они приходят всем и проверяются отдельно (digest.test.ts). */
+  private dialog() {
+    return this.h.tg.of(this.id).filter((m) => !m.text.startsWith('🚗 <b>Рейсы на '));
+  }
+
   last(): string {
-    const msgs = this.h.tg.of(this.id);
+    const msgs = this.dialog();
     return msgs[msgs.length - 1]?.text ?? '';
   }
 
   /** Все сообщения бота этому человеку, появившиеся или изменившиеся после его последнего действия. */
   fresh(): string {
-    return this.h.tg
-      .of(this.id)
+    return this.dialog()
       .filter((m) => m.seq > this.mark)
       .map((m) => m.text)
       .join('\n---\n');
@@ -277,12 +281,12 @@ export class TestUser {
 
   /** Всё, что бот когда-либо писал этому человеку. */
   all(): string {
-    return this.h.tg.of(this.id).map((m) => m.text).join('\n---\n');
+    return this.dialog().map((m) => m.text).join('\n---\n');
   }
 
   /** Инлайн-кнопки последнего сообщения с кнопками. */
   buttons(): string[] {
-    const msgs = this.h.tg.of(this.id);
+    const msgs = this.dialog();
     for (let i = msgs.length - 1; i >= 0; i--) {
       if (msgs[i]!.inline.length) return msgs[i]!.inline.flat().map((b) => b.text);
     }

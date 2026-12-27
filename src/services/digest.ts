@@ -1,8 +1,9 @@
 import { and, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { app } from '../app.js';
-import { dayDigests, daySubscriptions, type DayOffReason, type Side } from '../db/schema.js';
+import { dayDigests, daySubscriptions, users, visitors, type DayOffReason, type Side } from '../db/schema.js';
 import { MAX_ID_BASE } from '../max/ids.js';
 import { now } from '../lib/time.js';
+import { listRoutes } from './board.js';
 
 /**
  * «Рейсы на день» в чате с ботом: кто на какие маршруты подписан и какие сводки уже присланы.
@@ -36,6 +37,30 @@ export async function subscribeDay(chatId: number, r: DayRoute): Promise<void> {
       target: [daySubscriptions.chatId, daySubscriptions.directionId, daySubscriptions.fromSide],
       set: { offAt: null, offReason: null },
     });
+}
+
+/**
+ * Подписать по умолчанию на все маршруты тех, у кого ещё нет ни одной записи о подписке: всех, кто писал боту,
+ * или только chatId. Кто уже что-то включал или выключал, у того остаётся его выбор.
+ */
+export async function subscribeByDefault(chatId?: number): Promise<void> {
+  const [seen, registered, known] = await Promise.all([
+    app.db.select({ id: visitors.telegramId }).from(visitors).where(chatId ? eq(visitors.telegramId, chatId) : undefined),
+    app.db.select({ id: users.telegramId }).from(users).where(chatId ? eq(users.telegramId, chatId) : undefined),
+    app.db
+      .selectDistinct({ id: daySubscriptions.chatId })
+      .from(daySubscriptions)
+      .where(chatId ? eq(daySubscriptions.chatId, chatId) : undefined),
+  ]);
+  const have = new Set(known.map((r) => r.id));
+  const fresh = [...new Set([...seen, ...registered].map((r) => r.id))].filter((id) => id > 0 && !have.has(id));
+  if (fresh.length === 0) return;
+  const routes = await listRoutes();
+  const rows = fresh.flatMap((id) => routes.map((r) => ({ chatId: id, directionId: r.directionId, fromSide: r.fromSide })));
+  // Порциями: у одного запроса ограничено число параметров.
+  for (let i = 0; i < rows.length; i += 1000) {
+    await app.db.insert(daySubscriptions).values(rows.slice(i, i + 1000)).onConflictDoNothing();
+  }
 }
 
 /** Выключить подписку на маршрут, а без маршрута — все подписки чата. */

@@ -21,18 +21,16 @@ afterEach(() => h.close());
 /** Сводки «Рейсы на …» в чате, сверху вниз. */
 const digests = (chatId: number) => h.tg.of(chatId).filter((m) => m.text.startsWith('🚗 <b>Рейсы на '));
 
-/** Гость открывает бота и нажимает «🔔» на доске (Буинск → Казань). */
+/** Гость открывает бота: «Рейсы на день» включены ему сразу. */
 async function subscribedGuest(): Promise<TestUser> {
   const g = h.user(GUEST, 'Гость');
   await g.text('/start');
-  await g.press('🔔 Присылать рейсы на день');
   return g;
 }
 
 describe('рейсы на день в чате', () => {
-  it('гость подписывается без регистрации; первый рейс дня приходит со звуком', async () => {
+  it('гостю рейсы включены без кнопок и регистрации; первый рейс дня приходит со звуком', async () => {
     const g = await subscribedGuest();
-    expect(h.tg.answers.some((a) => a.text?.includes('Готово: Буинск → Казань'))).toBe(true);
     expect(g.buttons()).toContain('🔕 Не присылать рейсы на день');
     // Рейсов нет — и сводки нет.
     expect(digests(GUEST)).toHaveLength(0);
@@ -56,9 +54,12 @@ describe('рейсы на день в чате', () => {
     expect(g.last()).not.toContain('Рейсы на ');
   });
 
-  it('подписка, когда рейсы уже есть, — сводка сразу и без звука', async () => {
+  it('снова включил, когда рейсы уже есть, — сводка сразу и без звука', async () => {
     await postTrip(301, { time: '17:00' });
-    await subscribedGuest();
+    const g = await subscribedGuest();
+    await g.press('🔕 Не присылать рейсы на день');
+    await g.press('🔔 Присылать рейсы на день');
+    expect(h.tg.answers.some((a) => a.text?.includes('Готово: Буинск → Казань'))).toBe(true);
     const [d] = digests(GUEST);
     expect(d!.text).toContain('Ильдар');
     expect(d!.silent).toBe(true);
@@ -144,7 +145,7 @@ describe('рейсы на день в чате', () => {
     // Следующий день, 23:30 — вчерашняя сводка (на 11-е) уже сегодняшняя, а 10-го в базе нет.
     setClock('2026-11-11T20:30:00Z');
     await runDigests();
-    const rows = await h.db.select().from(dayDigests);
+    const rows = (await h.db.select().from(dayDigests)).filter((r) => r.chatId === GUEST);
     expect(rows.map((r) => r.day)).toEqual(['2026-11-11']);
 
     // 12-го сводка на 11-е удаляется из чата.
@@ -154,6 +155,23 @@ describe('рейсы на день в чате', () => {
     expect(await h.db.select().from(dayDigests)).toHaveLength(0);
   });
 
+  it('отключил все — ни следующий проход, ни /start не включают обратно', async () => {
+    const g = await subscribedGuest();
+    await postTrip(301, { time: '17:00' });
+    await runDigests();
+    await g.press('🔕 Не присылать');
+    await g.text('/start');
+    await runDigests();
+    expect(digests(GUEST)).toHaveLength(0);
+  });
+
+  it('водителю свои рейсы не присылаются, чужие — приходят', async () => {
+    await postTrip(301, { time: '17:00' });
+    await runDigests();
+    expect(digests(301)).toHaveLength(0);
+    expect(digests(302)[0]!.text).toContain('Ильдар');
+  });
+
   it('«Не присылать» под сводкой: сообщение остаётся с кнопкой «Присылать снова»', async () => {
     const g = await subscribedGuest();
     await postTrip(301, { time: '17:00' });
@@ -161,7 +179,7 @@ describe('рейсы на день в чате', () => {
     await g.press('🔕 Не присылать');
     expect(g.last()).toContain('больше не присылаю');
     expect(digests(GUEST)).toHaveLength(0);
-    expect(await digestStats()).toEqual({ active: 0, activeMax: 0, offUser: 1, offBlocked: 0 });
+    expect(await digestStats()).toEqual({ active: 2, activeMax: 0, offUser: 1, offBlocked: 0 });
 
     // Новые рейсы больше не приходят.
     await postTrip(302, { time: '18:00' });
@@ -174,15 +192,17 @@ describe('рейсы на день в чате', () => {
     expect(digests(GUEST)[0]!.text).toContain('Рустам');
   });
 
-  it('выключил на доске — сводка убирается из чата', async () => {
+  it('выключил на доске оба направления — сводка убирается из чата', async () => {
     const g = await subscribedGuest();
     await postTrip(301, { time: '17:00' });
     await runDigests();
     expect(digests(GUEST)).toHaveLength(1);
     await g.text('/board');
     await g.press('🔕 Не присылать рейсы на день');
-    expect(digests(GUEST)).toHaveLength(0);
     expect(g.buttons()).toContain('🔔 Присылать рейсы на день');
+    await g.press('Казань → Буинск');
+    await g.press('🔕 Не присылать рейсы на день');
+    expect(digests(GUEST)).toHaveLength(0);
   });
 
   it('«Все рейсы» открывает доску новым экраном, сводка остаётся', async () => {
@@ -205,7 +225,7 @@ describe('рейсы на день в чате', () => {
     h.tg.blocked.add(GUEST);
     await postTrip(301, { time: '17:00' });
     await runDigests();
-    expect(await digestStats()).toEqual({ active: 0, activeMax: 0, offUser: 0, offBlocked: 1 });
+    expect(await digestStats()).toEqual({ active: 2, activeMax: 0, offUser: 0, offBlocked: 1 });
 
     // Админ видит это в статистике.
     const admin = h.user(ADMIN_ID);
@@ -215,10 +235,9 @@ describe('рейсы на день в чате', () => {
     expect(admin.last()).toContain('заблокировали бота: 1');
   });
 
-  it('заблокированному админом сводки не приходят; зарегистрированный подписывается так же', async () => {
+  it('заблокированному админом сводки не приходят; зарегистрированный подписан так же', async () => {
     const p = await passenger(h, 101, 'Айгуль', '+79170000101');
     await p.text('/board');
-    await p.press('🔔 Присылать рейсы на день');
     await setRestriction(await dbId(101), 'blocked', 'спам');
     await postTrip(301, { time: '17:00' });
     await runDigests();
@@ -229,9 +248,10 @@ describe('рейсы на день в чате', () => {
     await postTrip(301, { time: '17:00' });
     const g = h.user(GUEST, 'Гость');
     await g.text('/start');
+    await g.press('🔕 Не присылать рейсы на день');
     await Promise.all([runDigests(), g.press('🔔 Присылать рейсы на день'), runDigests()]);
     expect(digests(GUEST)).toHaveLength(1);
-    expect(await h.db.select().from(dayDigests)).toHaveLength(1);
+    expect((await h.db.select().from(dayDigests)).filter((r) => r.chatId === GUEST)).toHaveLength(1);
   });
 
   it('«Не присылать» во время фонового прохода: сообщение «больше не присылаю» не затирается', async () => {
@@ -275,21 +295,19 @@ describe('рейсы на день в чате', () => {
     await runDigests();
     setClock('2026-11-10T07:00:30Z');
     await runDigests();
-    expect((h.tg.calls.get('sendMessage') ?? 0) - before).toBe(1);
+    expect((h.tg.calls.get('sendMessage') ?? 0) - before).toBe(2);
     setClock('2026-11-10T07:01:30Z');
     await runDigests();
-    expect((h.tg.calls.get('sendMessage') ?? 0) - before).toBe(2);
+    expect((h.tg.calls.get('sendMessage') ?? 0) - before).toBe(4);
 
     h.tg.fail('sendMessage', 400, 'Bad Request: chat not found');
     setClock('2026-11-10T07:10:00Z');
     await runDigests();
-    expect(await digestStats()).toEqual({ active: 0, activeMax: 0, offUser: 0, offBlocked: 1 });
+    expect(await digestStats()).toEqual({ active: 1, activeMax: 0, offUser: 0, offBlocked: 2 });
   });
 
   it('длинный день: текст не длиннее лимита Telegram, остальное — «на доске»', async () => {
     await subscribedGuest();
-    await h.user(GUEST).press('Казань → Буинск');
-    await h.user(GUEST).press('🔔 Присылать рейсы на день');
     for (let i = 0; i < 14; i++) {
       for (const [k, side] of [[0, 'a'], [1, 'b']] as const) {
         const id = 500 + i * 2 + k;
